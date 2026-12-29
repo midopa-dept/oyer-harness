@@ -1,0 +1,3 @@
+SQLite 전문 검색(FTS5)을 지원하는 Python 3.11 이상이 필요합니다.
+python.org에서 Python을 설치하고 실행 파일을 다시 두 번 누르세요.
+Windows 설치 화면에서는 Python을 PATH에 추가하세요.

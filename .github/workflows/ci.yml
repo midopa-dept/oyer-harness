@@ -1,0 +1,79 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python-version: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    env:
+      HF_HUB_OFFLINE: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Check standard-library entry points
+        env:
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          python -B -S -P -X utf8 -m oyer_harness.web_ui --help
+          python -B -S -P -X utf8 -m oyer_harness.mcp_server --help
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Install offline suite dependencies in an isolated environment
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "oyer-tests"
+          scripts = root / ("Scripts" if os.name == "nt" else "bin")
+          subprocess.run(["uv", "venv", "--python", sys.executable, str(root)], check=True)
+          python = scripts / ("python.exe" if os.name == "nt" else "python")
+          subprocess.run(["uv", "pip", "install", "--python", str(python),
+                          "-r", "pyproject.toml", "--extra", "index"], check=True)
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as paths:
+              print(scripts, file=paths)
+      - name: Run offline suite
+        run: python -IB -X utf8 -W default -m unittest discover -s tests -v
+      - name: Verify redirected Korean output under a legacy Windows locale
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys
+          env = dict(os.environ, PYTHONUTF8="0", OYER_WEB_PORT="invalid")
+          cmd = [sys.executable, "-B", "-S", "-P", "-X", "utf8", "tools/launch_windows.py"]
+          result = subprocess.run(cmd, capture_output=True, env=env)
+          assert result.returncode == 2 and "숫자" in result.stdout.decode("utf-8"), result.stderr
+          for path in pathlib.Path("launch").glob("*.txt"):
+              assert "\n" not in path.read_bytes().decode("utf-8").replace("\r\n", "")
+      - name: Check Windows batch file
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          from pathlib import Path
+          batch = Path("start-windows.bat").read_bytes().decode("ascii")
+          assert "\r\n" in batch
+          assert not set("\r\n").intersection(batch.replace("\r\n", ""))
+      - if: runner.os == 'Windows'
+        run: python -B -m py_compile tools/launch_windows.py
+      - if: runner.os != 'Windows'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check launcher and browser scripts
+        if: runner.os != 'Windows'
+        run: |
+          bash -n start-mac.command
+          node --check src/oyer_harness/web/app.js
+          node tests/test_web_dom.js

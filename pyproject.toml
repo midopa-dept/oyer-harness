@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oyer-harness"
+version = "1.0.0"
+description = "한국 법령·판례 원문으로 답과 인용을 검증하는 질의 도구와 변호사시험 A/B 평가"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+dependencies = ["olefile>=0.47"]
+
+[project.optional-dependencies]
+index = ["kiwipiepy", "pyarrow", "numpy"]
+dense = ["torch", "transformers"]
+
+[project.scripts]
+oyer = "oyer_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+oyer_harness = ["profiles/*.json", "policy/*.json", "web/*"]

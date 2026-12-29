@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="oyer-token" content="{{TOKEN}}">
+  <title>oyer-harness · 로컬 법률 검색·근거 검증</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <h1>oyer-harness</h1>
+    <span id="status" class="badge" role="status">서버 확인 중</span>
+    <div class="controls">
+      <select id="server" aria-label="로컬 모델 서버" disabled></select>
+      <select id="model" aria-label="모델" disabled></select>
+      <button id="refresh" type="button">다시 찾기</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <p class="notice"><strong>로컬 법률 검색·근거 검증</strong> · {{NOTICE}}<br>
+    인용이 일치해도 해석이 틀릴 수 있습니다. 유료 법률사무에 이용하기 전 변호사법 제109조를 확인하세요.</p>
+  <details>
+    <summary>모델 선택과 문맥 길이 설정</summary>
+    <p>RAM 16 GB에서는 4B 또는 9B GGUF, 48 GB 이상에서는 35B Q4_K_M부터 시도하세요.
+      GPU를 쓰면 여유 VRAM도 확인하세요. 긴 문맥에는 메모리가 더 필요합니다.</p>
+    <p>Ollama는 <code>num_ctx &gt;= 16384</code>로 설정하세요. Modelfile에
+      <code>PARAMETER num_ctx 16384</code>를 넣고 다시 만든 모델을 선택하세요.
+      기본값이 4096이면 첫 질문부터 입력이 경고 없이 잘릴 수 있습니다.</p>
+  </details>
+  <p id="guide" class="warn" hidden>LM Studio 또는 Ollama에서 기기에 맞는 모델을 켜고 로컬 서버를 시작하세요. 준비되면 ‘다시 찾기’를 누르세요.</p>
+  <section class="sheet">
+    <form id="ask">
+      <fieldset>
+        <legend>검색 방식</legend>
+        <div class="tabs">
+          <label><input type="radio" name="mode" value="qa" checked><span>일반 검색</span></label>
+          <label><input type="radio" name="mode" value="study"><span>쟁점 학습</span></label>
+          <label><input type="radio" name="mode" value="adversarial"><span>원고·피고·판사 대립</span></label>
+        </div>
+      </fieldset>
+      <label for="question" class="heading">무엇이 궁금하신가요?</label>
+      <textarea id="question" required maxlength="4000" rows="4" placeholder="예를 들어, 무권대리와 표현대리는 어떻게 다른가요?"></textarea>
+      <div class="actions">
+        <label><input type="checkbox" id="guard" checked> 한국어 표현 교정</label>
+        <label id="biasOption" hidden><input type="checkbox" id="bias"> CJK 토큰 억제</label>
+        <small id="count">0 / 4,000</small>
+        <button id="submit" class="primary" disabled>검색 시작</button>
+      </div>
+    </form>
+  </section>
+  <p id="meta"></p>
+  <p id="progress" role="status"></p>
+  <div class="workspace" id="workspace" hidden>
+    <article>
+      <div class="line"><h2 id="resultTitle" tabindex="-1">검색 결과</h2><span id="confidence" class="badge"></span></div>
+      <div id="answer"></div>
+    </article>
+    <aside>
+      <div class="line"><h2>인용 대조</h2><small id="totals"></small></div>
+      <p class="note">구절이 원문과 일치하는지 확인합니다. 해석과 적용은 원문에서 따로 살펴보세요.</p>
+      <div id="citations"></div>
+    </aside>
+  </div>
+  <p class="note"><a href="https://github.com/midopa-dept/oyer-harness" target="_blank" rel="noopener noreferrer">AGPL-3.0 §13 · 해당 소스 코드(Corresponding Source)</a></p>
+</main>
+<dialog id="drawer" aria-labelledby="sourceTitle">
+  <div class="line"><h2 id="sourceTitle">원문</h2><button id="close" autofocus>닫기</button></div>
+  <p id="source" role="status"></p>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "model": "qwen3.5-9b",
+  "temperature": 0.0,
+  "seed": 0,
+  "max_turns": 5,
+  "max_tool_calls_per_turn": 4,
+  "correction_tool_calls": 2,
+  "evidence_gate": "zero_tool",
+  "phases": {
+    "tool": {
+      "max_tokens": 8192,
+      "extra_body": {}
+    },
+    "final": {
+      "max_tokens": 8192,
+      "extra_body": {}
+    },
+    "correction": {
+      "max_tokens": 8192,
+      "extra_body": {}
+    }
+  },
+  "on_length_stop": "ask_json_only_once",
+  "policy": "guided",
+  "reasoning_budget_tokens": 1536
+}
