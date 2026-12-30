@@ -327,7 +327,7 @@ assert library.SearchEngineV2 is search.SearchEngineV2
                 self.assertIn(ask.DISCLAIMER, body)
                 self.assertIn(web_ui.SOURCE_URL, body)
                 self.assertIn("변호사법 제109조", body)
-                self.assertIn("AGPL-3.0 §13", body)
+                self.assertIn("AGPL-3.0-or-later §13", body)
             if path == "/app.js":
                 self.assertNotRegex(body, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval|new\s+Function")
                 self.assertIn("textContent", body)
@@ -488,7 +488,7 @@ from oyer_harness.cli import main
 raise SystemExit(main(['web','--help']))"""
         proc = subprocess.run([sys.executable, "-BS", "-c", code], cwd=ROOT / "src",
                               encoding="utf-8", capture_output=True, check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-        for flag in ("--index", "--port", "--deadline", "--no-browser", "--cjk-logit-bias", "--profile"):
+        for flag in ("--index", "--port", "--deadline", "--no-browser", "--cjk-logit-bias", "--profile", "--no-download"):
             self.assertIn(flag, proc.stdout)
 
     @skipIf(os.name == "nt", "macOS launcher requires a POSIX shell")
@@ -503,7 +503,7 @@ raise SystemExit(main(['web','--help']))"""
             shutil.copytree(ROOT / name, folder / name)
         cmd = shutil.copy2(ROOT / "start-mac.command", folder)
         env = dict(os.environ, PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
-        for key in ("OYER_WEB_INDEX", "OYER_WEB_PORT"):
+        for key in ("OYER_WEB_INDEX", "OYER_WEB_PORT", "OYER_NO_AUTO_DOWNLOAD"):
             env.pop(key, None)
 
         def check(expected, **options):
@@ -512,20 +512,57 @@ raise SystemExit(main(['web','--help']))"""
             self.assertNotIn("Traceback", p.stderr)
 
         check(1)
+        # 답할 사람이 없거나 껐으면 접속하지 않고 받는 법만 알린다
+        for flags, word in (([], "download-db"), (["--no-download"], "꺼져 있습니다")):
+            p = subprocess.run([cmd, *flags], env=env, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=10)
+            self.assertEqual((p.returncode, p.stderr), (1, ""))
+            self.assertIn(word, p.stdout)
+        self.assertFalse((folder / "data").exists())
+        self.assertEqual(subprocess.run([cmd, "--other"], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=10).returncode, 2)
         check(0, OYER_WEB_INDEX=str(self.k.index))
         check(2, OYER_WEB_PORT="65536")
         data = folder / "data"
         data.mkdir()
-        shutil.copy2(self.k.index, data / "legal_search.db")
-        check(0)
-        shutil.copy2(self.k.index, data / "legal_search_2.db")
-        check(1)
+        # 배포한 색인이 아닌 파일은 어떤 이름으로 놓아도 자동으로 열지 않는다. 직접 지정하면 연다
+        for name in ("legal_search.db", "legal_search_20270101-c.db"):
+            shutil.copy2(self.k.index, data / name)
+            check(1)
         check(0, OYER_WEB_INDEX=str(self.k.index))
+
+    @skipIf(os.name != "nt", "Windows 의 배치 파일을 돌린다")
+    def test_windows_launcher_flags(self):
+        """py 가 있을 때와 없을 때 모두 --check 와 --no-download 가 전해지고, 모르는 인자는 거부한다."""
+        folder = self.d / "sample folder"
+        folder.mkdir()
+        for name in ("tools", "launch", "src"):
+            shutil.copytree(ROOT / name, folder / name)
+        bat = shutil.copy2(ROOT / "start-windows.bat", folder)
+        base = {k: v for k, v in os.environ.items() if not k.startswith("OYER_")}
+        system = os.path.join(os.environ["SystemRoot"], "System32")
+        for path in (os.environ["PATH"], os.pathsep.join((str(Path(sys.executable).parent), system))):
+            env = {k: v for k, v in base.items() if k.upper() != "PATH"} | {"PATH": path}
+
+            def go(*flags, **more):
+                p = subprocess.run(["cmd", "/d", "/c", str(bat), *flags], env=env | more, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+                return p.returncode, p.stdout.decode("utf-8", "replace")
+            for flags in (["--check"], ["--no-download", "--check"], ["--check", "--no-download"]):
+                self.assertEqual(go(*flags, OYER_WEB_INDEX=str(self.k.index))[0], 0, flags)
+            self.assertEqual(go("--check")[0], 1)
+            code, out = go("--no-download")
+            self.assertEqual((code, "꺼져 있습니다" in out), (1, True), out)
+            code, out = go("a&b.db")
+            self.assertEqual((code, "Supported options" in out), (1, True), out)
 
     def test_windows_encoding(self):
         bat = (ROOT / "start-windows.bat").read_bytes().decode("ascii")
         self.assertIn("\r\n", bat)
         self.assertNotRegex(bat.replace("\r\n", ""), r"[\r\n]")
-        self.assertNotIn("%", bat.replace("%~dp0", ""))
+        # 끌어다 놓은 파일의 경로가 명령이 되지 않게, 받은 인자는 따옴표 안에서 견주기만 하고 정해 둔 두 글만 넘긴다
+        self.assertEqual(sorted(re.findall(r"%~?\w+%?", bat)), sorted(["%~1"] * 3 + ["%~dp0"] + ["%CHECK%", "%NODOWNLOAD%"] * 2))
+        self.assertEqual(re.findall(r'if "%~1"=="([^"]*)" goto \w+\r\n', bat), ["", "--check", "--no-download"])
+        self.assertEqual(re.findall(r'set "([^"]*)"', bat), ["CHECK=", "NODOWNLOAD=", "CHECK=--check", "NODOWNLOAD=--no-download"])
+        self.assertEqual(re.findall(r"(\S+)(?: -3)? -IBS -X utf8 tools\\launch_windows\.py %CHECK% %NODOWNLOAD%\r\n", bat), ["py", "python"])
+        for label in set(re.findall(r"goto (\w+)", bat)):
+            self.assertEqual(bat.count(f"\r\n:{label}\r\n"), 1, label)
         for name in ("nodata", "nopython", "portbusy"):
             self.assertTrue((ROOT / "launch" / (name + ".txt")).read_text(encoding="utf-8").strip())

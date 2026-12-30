@@ -1,5 +1,8 @@
+import contextlib
+import io
 import json
 import pathlib
+import sqlite3
 import sys
 from unittest.mock import patch
 
@@ -71,13 +74,29 @@ class Selector(RunBase):
 
 
 class CleanArchive(CliCase):
-    def test_only_clean_inputs(self):
-        code, _ = self.init("--public-clean")
-        self.assertEqual(code, 0, self.err)
-        self.assertEqual(self.doctor("--public-clean")[0], 0)
-        self.assertFalse(any(url.startswith("/hf/prec/") for url in self.seen))
-        self.assertTrue(any(url.startswith("/hf/detc/") for url in self.seen))
+    def test_openrail_is_left_out_by_default(self):
+        """아무 옵션이 없어도 hf/prec 는 받지 않고 아카이브에도 넣지 않는다. --public-clean 은 앞 판의 명령이 그대로 돌게 남겼다."""
+        for i, flags in enumerate(((), ("--public-clean",))):
+            with self.subTest(flags=flags):
+                self.root = self.tmp / f"clean{i}"
+                self.seen.clear()
+                code, _ = self.init(sources=flags)
+                self.assertEqual(code, 0, self.err)
+                self.assertEqual(self.init("--resume", sources=())[0], 0, self.err)
+                self.assertEqual([self.doctor(*f)[0] for f in ((), ("--public-clean",))], [0, 0])
+                self.assertFalse(any(url.startswith("/hf/prec/") for url in self.seen))
+                self.assertTrue(any(url.startswith("/hf/detc/") for url in self.seen))
+                with contextlib.closing(sqlite3.connect(self.root / "archive" / "legal_archive.db")) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM raw_documents JOIN sources USING(source_id) WHERE code='hf/prec'").fetchone(), (0,))
 
-    def test_mixed_archive_refused(self):
-        self.assertEqual(self.init()[0], 0)
-        self.assertEqual(self.init("--resume", "--public-clean")[0], 2)
+    def test_openrail_needs_an_explicit_choice(self):
+        self.assertEqual(self.init(sources=("--include-openrail",))[0], 0, self.err)
+        self.assertTrue(any(url.startswith("/hf/prec/") for url in self.seen))
+        self.assertIn("남에게 주지 않는다", self.err)
+        for flags in ((), ("--public-clean",)):  # 섞인 아카이브를 말없이 이어 가지 않는다
+            self.assertEqual(self.init("--resume", sources=flags)[0], 2)
+            self.assertIn("--include-openrail", self.err)
+        self.assertEqual(self.init("--resume", sources=("--include-openrail",))[0], 0, self.err)
+        self.assertEqual([self.doctor()[0], self.doctor("--include-openrail")[0]], [0, 0])  # 진단은 있는 자료를 보고 정한다
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.go("init", "--include-openrail", "--public-clean")

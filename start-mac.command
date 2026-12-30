@@ -14,7 +14,8 @@ launch_oyer_web() {
 }
 launch_oyer_web "$@"
 code=$?
-if [ "$code" != 0 ] && [ -t 0 ] && [ "${1:-}" != --check ]; then
+case " $* " in *" --check "*) exit "$code" ;; esac
+if [ "$code" != 0 ] && [ -t 0 ]; then
   printf '\nEnter 키를 누르면 닫습니다. '
   read -r
 fi

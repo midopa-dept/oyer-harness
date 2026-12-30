@@ -317,21 +317,28 @@ def cover_line(v: dict) -> str:
     return s if v["covered"] == v["wanted"] else s + ". 모두 덮어야 벡터 검색이 된다. oyer index --encoder <모델 폴더> 로 나머지를 채운다"
 
 
-def clean_manifest(manifest, archive):
+def has_openrail(archive) -> bool:
     # Filter by stable source code. Numeric IDs depend on archive creation order.
-    if archive.exists():
-        with contextlib.closing(ro(archive)) as db:
-            if db.execute("SELECT 1 FROM raw_documents JOIN sources USING(source_id) WHERE code='hf/prec' LIMIT 1").fetchone():
-                raise SetupError("Use a fresh data root for --public-clean")
+    if not archive.exists():
+        return False
+    with contextlib.closing(ro(archive)) as db:
+        return db.execute("SELECT 1 FROM raw_documents JOIN sources USING(source_id) WHERE code='hf/prec' LIMIT 1").fetchone() is not None
+
+
+def clean_manifest(manifest, archive):
+    if has_openrail(archive):
+        raise SetupError("이 데이터 폴더에는 재배포 조건을 확인하지 못한 hf/prec(openrail) 자료가 있다. 그대로 쓰려면 --include-openrail 을 붙이고, 빼려면 새 --data-root 를 준다")
     allowed = [item for item in manifest["parquet"] if item["code"] != "hf/prec"]
     if not allowed:
-        raise SetupError("No clean inputs in this manifest")
+        raise SetupError("이 목록에는 hf/prec(openrail) 말고 받을 자료가 없다")
     return {**manifest, "parquet": allowed}
 
 
 def cmd_init(a, client=None) -> tuple[dict, int]:
     exam, p, manifest = load_exam(a.exam), places(a), read_manifest(a.manifest)
-    if a.public_clean:
+    if a.include_openrail:
+        say("※ hf/prec 의 표기는 openrail 이고 재배포 조건을 확인하지 못했다. 받은 자료와 그것으로 만든 색인은 이 기기에서만 쓰고 남에게 주지 않는다")
+    else:
         manifest = clean_manifest(manifest, p.archive)
     need_modules("pyarrow", "numpy", *([] if a.no_kiwi else ["kiwipiepy"]))
     pack = {"url": a.vector_pack, "manifest_sha256": a.vector_pack_sha256} if a.vector_pack else manifest["vectors"]
@@ -472,7 +479,7 @@ def diagnose(p: Places, exam: Exam, *, curation: str = "option_c", encoder=None,
 def cmd_doctor(a) -> tuple[dict, int]:
     exam, p = load_exam(a.exam), places(a)
     manifest = read_manifest(a.manifest)
-    if a.public_clean:
+    if a.public_clean or not (a.include_openrail or has_openrail(p.archive)):  # 고르지 않으면 있는 아카이브를 보고 정한다
         manifest = clean_manifest(manifest, p.archive)
     checks = diagnose(p, exam, curation=a.curation, encoder=a.encoder, manifest=manifest, deep=a.deep)
     return {"exam": exam.name, "checks": checks}, int(any(c["state"] == "fail" for c in checks))
@@ -541,12 +548,17 @@ def parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
     from . import web_ui
     web_ui.add_arguments(sub.add_parser("web", help="로컬 법률 검색·근거 검증 시작", allow_abbrev=False))
+    from . import download
+    download.add_arguments(sub.add_parser("download-db", help="배포한 검색 색인을 내려받고 SHA-256 을 확인한다", allow_abbrev=False))
     m = sub.add_parser("mcp", help="Read-only local MCP server over stdio", allow_abbrev=False)
     m.add_argument("--index", required=True, type=pathlib.Path)
     i = sub.add_parser("init", help="공개 자료를 받아 아카이브와 색인을 만든다")
-    i.add_argument("--public-clean", action="store_true", help="Exclude openrail input from a separate clean archive")
     d = sub.add_parser("doctor", help="무엇이 있고 무엇이 빠졌는지 본다")
-    d.add_argument("--public-clean", action="store_true", help="Check the clean input set")
+    for s, clean, mixed in ((i, "hf/prec(openrail)를 받지 않는다. 기본값이며, 앞 판의 명령이 그대로 돌게 남긴 옵션이다", "재배포 조건을 확인하지 못한 hf/prec(openrail)도 이 기기로 받는다. 받은 자료와 색인은 남에게 주지 않는다"),
+                            (d, "hf/prec(openrail)가 없는 자료로 본다", "hf/prec(openrail)까지 받은 자료로 본다. 둘 다 없으면 아카이브를 보고 정한다")):
+        which = s.add_mutually_exclusive_group()
+        which.add_argument("--public-clean", action="store_true", help=clean)
+        which.add_argument("--include-openrail", action="store_true", help=mixed)
     x = sub.add_parser("index", help="색인을 만들고, 모델을 주면 벡터를 채운다")
     x.add_argument("--build-shelf3", action="store_true", help="본 색인과 벡터를 건드리지 않고 보조 본문 색인만 만든다")
     x.add_argument("--out-shelf3", type=pathlib.Path, help="새 보조 본문 색인 파일")
@@ -595,6 +607,9 @@ def main(argv=None, client=None) -> int:
     try:
         if a.cmd == "web":
             from .web_ui import run
+            return run(a)
+        if a.cmd == "download-db":
+            from .download import run
             return run(a)
         if a.cmd == "mcp":
             from .mcp_server import main as serve

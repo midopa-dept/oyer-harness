@@ -1,4 +1,4 @@
-"""Offline staging regressions. No model, vector cache or answer key is required."""
+"""Offline MCP server regressions. No model, vector cache or answer key is required."""
 import contextlib
 import json
 import os

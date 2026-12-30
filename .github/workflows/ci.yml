@@ -16,6 +16,7 @@ jobs:
       HF_HUB_OFFLINE: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUTF8: "1"
+      OYER_NO_AUTO_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +30,7 @@ jobs:
         run: |
           python -B -S -P -X utf8 -m oyer_harness.web_ui --help
           python -B -S -P -X utf8 -m oyer_harness.mcp_server --help
+          python -B -S -P -X utf8 -m oyer_harness.download --help
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false

@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
-from . import __version__, ask, web_index
+from . import __version__, ask, download, web_index
 from .corpus import check_path
 from .mcp_server import statute_dates
 
@@ -218,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
         if getattr(self, "path", None) == "/":
-            self.send_header("Link", f'<{SOURCE_URL}>; rel="related"; title="AGPL-3.0 Corresponding Source"')
+            self.send_header("Link", f'<{SOURCE_URL}>; rel="related"; title="AGPL-3.0-or-later Corresponding Source"')
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         super().end_headers()
 
@@ -345,20 +345,40 @@ def deadline_seconds(value):
 def add_arguments(parser):
     parser.add_argument("--deadline", type=deadline_seconds, default=os.getenv("OYER_WEB_DEADLINE", "300"),
                         metavar="SECONDS", help="검색 제한 시간 (OYER_WEB_DEADLINE, 기본 300초, 최대 3600초)")
-    parser.add_argument("--index", required=True, type=Path, help="legal_search*.db 검색 색인")
+    parser.add_argument("--index", type=Path, help="직접 고른 검색 색인. 배포한 파일과 대조하지 않는다. 없으면 data 폴더의 배포 색인을 확인해 쓰고, 거기에도 없으면 내려받을지 묻는다")
+    parser.add_argument("--index-checked", action="store_true", help=argparse.SUPPRESS)  # 실행 파일이 먼저 확인하고 알렸다
+    parser.add_argument("--no-download", action="store_true", help=f"색인이 없어도 내려받기를 권하지 않는다 ({download.OPT_OUT}=1 과 같다)")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--profile", help="모델 생성 설정 (모델 ID는 화면에서 선택)")
     parser.add_argument("--cjk-logit-bias", type=Path, help="토큰 억제 JSON 파일")
 
 
+CUSTOM = "직접 지정한 색인을 엽니다. 배포한 파일과 대조하지 않았습니다."
+
+
+def pick_index(args):
+    """직접 준 색인은 그대로 쓰되 대조하지 않았다고 알린다. 주지 않으면 기본 폴더의 배포 색인만 확인해서 쓴다."""
+    if args.index is not None:
+        index = check_path(args.index)
+        if not args.index_checked:
+            print(CUSTOM, flush=True)
+        return index
+    folder = download.default_folder()
+    check_path(folder)
+    return download.default_index(folder, no_download=args.no_download)
+
+
 def run(args):
     try:
         if not 1 <= args.port <= 65535:
             raise ValueError
+        index = pick_index(args)
+        if index is None:
+            return 2
         bias = ask.load_bias(check_path(args.cjk_logit_bias)) if args.cjk_logit_bias else None
         profile = ask.load_profile(args.profile) if args.profile else None
-        with Server(args.index, args.port, bias=bias, profile=profile, deadline_s=args.deadline) as server:
+        with Server(index, args.port, bias=bias, profile=profile, deadline_s=args.deadline) as server:
             url = f"http://{HOST}:{server.server_port}/"
             print(f"oyer-harness  {url}  종료하려면 Ctrl+C를 누르세요.", flush=True)
             if not args.no_browser:

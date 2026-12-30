@@ -1158,7 +1158,7 @@ class LawApiTest(TempCase):
 
     def test_key_comes_from_one_variable(self):
         (self.tmp / "settings.json").write_text('{"oc": "dummy"}', encoding="utf-8")
-        with mock.patch.dict(os.environ, {"COUNTERMODEL_DATA": str(self.tmp)}, clear=True):
+        with mock.patch.dict(os.environ, {"OTHER_DATA_ROOT": str(self.tmp)}, clear=True):
             self.assertEqual(lawapi.load_oc(), "")
             with self.assertRaises(lawapi.LawApiAuthError):
                 lawapi.LawClient(lawapi.load_oc())

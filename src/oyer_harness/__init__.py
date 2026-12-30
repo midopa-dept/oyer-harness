@@ -3,7 +3,7 @@
 import re
 import sys
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 # tools.py is a pinned classic file. Keep its article_of() and two capture
 # groups, but anchor the pattern so a malformed branch cannot select its parent.

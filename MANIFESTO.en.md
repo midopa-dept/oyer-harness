@@ -24,7 +24,7 @@ If you study law without knowing how to code, you can use these tools daily and 
 
 ### Article 4 (Use Freely, Raise the Shoulders Together)
 
-You may modify this code for private use or fork it into a tool of your own. There is no obligation to give back. Only one act is prohibited under `AGPL-3.0`: locking this code back behind a closed-source paid service.
+You may modify this code for private use or fork it into a tool of your own. You need not contribute changes back to this project. If you distribute `oyer-lex` or `oyer-harness`, or offer a modified version over a network, `AGPL-3.0-or-later` requires you to make the source available to its users. The LICENSE file in each repository governs.
 
 Sharing back a bug fix, a corrected case error, or an additional benchmark or real-world dataset through a fork, a pull request, or a submission remains entirely your choice. Yet every improvement left in the open becomes the floor the next person stands on. Hoarding tools enriches one vendor; opening them lets everyone start higher.
 

@@ -22,7 +22,9 @@ def message(name):
 def main():
     if sys.version_info < (3, 11):
         return message("nopython")
-    if sys.argv[1:] not in ([], ["--check"]):
+    options = set(sys.argv[1:])
+    if not options <= {"--check", "--no-download"}:
+        print("쓸 수 있는 옵션: --check, --no-download")
         return 2
     try:
         with closing(sqlite3.connect(":memory:")) as db:
@@ -34,29 +36,35 @@ def main():
         print("OYER_WEB_PORT는 1~65535 사이의 숫자여야 합니다.")
         return 2
     port = int(text)
-    override = os.environ.get("OYER_WEB_INDEX")
-    candidates = [Path(override)] if override else sorted((ROOT / "data").glob("legal_search*.db"))
-    try:
-        from oyer_harness import web_ui
-        if len(candidates) != 1 or not candidates[0].is_file():
-            return message("nodata")
-        index = candidates[0].resolve()
-        with web_ui.web_index.open_index(index):
-            pass
-    except (OSError, ValueError, KeyError, sqlite3.Error):
-        return message("nodata")
-    if "--check" in sys.argv:
-        print(f"확인 완료 · Python {sys.version.split()[0]} · FTS5 · 검색 색인 · 포트 {port}")
-        return 0
-    state = wait_ready.probe(port)
+    checking = "--check" in options
+    state = wait_ready.FREE if checking else wait_ready.probe(port)
     if state == wait_ready.OURS:
         print("이미 켜져 있습니다. 브라우저를 엽니다.")
         webbrowser.open(f"http://127.0.0.1:{port}/")
         return 0
     if state != wait_ready.FREE:
         return message("portbusy")
+    override = os.environ.get("OYER_WEB_INDEX")
+    try:
+        from oyer_harness import download, web_ui
+        if override:
+            index = Path(override).resolve()
+            if not index.is_file():
+                return message("nodata")
+            print(web_ui.CUSTOM, flush=True)
+        else:
+            index = download.default_index(ROOT / "data", no_download="--no-download" in options, check_only=checking)
+            if index is None:
+                return 1
+        with web_ui.web_index.open_index(index):
+            pass
+    except (OSError, ValueError, KeyError, sqlite3.Error):
+        return message("nodata")
+    if checking:
+        print(f"확인 완료 · Python {sys.version.split()[0]} · FTS5 · 검색 색인 · 포트 {port}")
+        return 0
     command = [sys.executable, "-B", "-S", "-P", "-X", "utf8", "-m", "oyer_harness.web_ui",
-               "--index", str(index), "--port", str(port)]
+               "--index", str(index), "--index-checked", "--port", str(port)]
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
     try:
         return subprocess.run(command, env=env, cwd=ROOT, check=False).returncode

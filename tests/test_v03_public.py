@@ -53,7 +53,7 @@ SHAPES = {
     "API 키": r"\b(?:sk-[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,})",
     "개인키": r"-----BEGIN [A-Z ]*PRIVATE KEY",
     "법령정보센터 인증값": r"\bOC=[A-Za-z0-9]",
-    "작업 번호": r"\bM-20\d{6}-\d{4}\b|\b20\d{6}-\d{4}-[0-9a-f]{8}\b",
+    "날짜로 만든 식별 번호": r"\b[A-Z]{1,4}-20\d{6}-\d{4}\b|\b20\d{6}-\d{4,6}-[0-9a-f]{6,12}\b",
 }
 
 
@@ -103,7 +103,7 @@ class PublicTextTest(unittest.TestCase):
     def test_shapes_catch_what_they_name(self):
         """꼴마다 하나씩 심으면 잡고, 비슷하지만 괜찮은 것은 지나간다. 금지 낱말은 대소문자·자모 분리와 파일 이름까지 본다."""
         bad = {"개인 경로": "/" + "Users/someone/x", "메일 주소": "someone" + "@" + "example.com", "API 키": "sk" + "-" + "a1" * 12, "개인키": "-----BEGIN " + "RSA PRIVATE KEY-----",
-               "법령정보센터 인증값": "OC" + "=someone", "작업 번호": "M-" + "20260101-0101-abcd"}
+               "법령정보센터 인증값": "OC" + "=someone", "날짜로 만든 식별 번호": "AB-" + "20260101-0101-abcd"}
         self.assertEqual(set(bad), set(SHAPES))
         with tempfile.TemporaryDirectory() as t:
             d = pathlib.Path(t)
@@ -158,45 +158,60 @@ class DocsTest(unittest.TestCase):
                 self.assertNotIn(w, text, name)
 
     def test_layout_and_manifesto_bytes(self):
-        for name, manifesto, size, digest, switch, title, last, quote, mention, start in (
-            ("README.en.md", "MANIFESTO.en.md", 2949,
-             "be3f286568ca975096a0bec5494a38e197dc95f1a5a4f44613f01329cd24082e",
+        for name, manifesto, size, digest, switch, title, last, quote, mention, start, below, design in (
+            ("README.en.md", "MANIFESTO.en.md", 3074,
+             "cf46f15fc97d9cdc89ba10f1b714abffc47008411f0eec7f46200e696c601fb7",
              "[한국어](README.md)", "# Rent on Public Law Is Prohibited.",
              "**Law is law only when it can be read. As of today, the toll on statutes and precedent is abolished.**",
-             QUOTES["README.en.md"], "The [Manifesto](MANIFESTO.en.md) expresses", "## Quickstart"),
-            ("README.md", "MANIFESTO.md", 3300,
-             "a59d3211c63ef0b33a9c86ae672241af2f086f80faf55c786190490da8b9e530",
+             QUOTES["README.en.md"], "The [Manifesto](MANIFESTO.en.md) expresses",
+             "## Your first five minutes", "## Reading the screen", "docs/ARCHITECTURE.en.md"),
+            ("README.md", "MANIFESTO.md", 3442,
+             "dc47c26a7f89d967e041b9d37b86c08883cf5e1b8afd54f155053a682b19bf04",
              "[English](README.en.md)", "# 법전과 판례에 월세를 금한다.",
              "**법은 읽을 수 있을 때 비로소 법이다. 오늘부로 법전과 판례의 통행세를 폐지한다.**",
-             QUOTES["README.md"], "[선언문](MANIFESTO.md)은", "## 빠른 시작"),
+             QUOTES["README.md"], "[선언문](MANIFESTO.md)은", "## 처음 5분", "## 화면 읽는 법", "docs/ARCHITECTURE.md"),
         ):
             raw = (REPO / manifesto).read_bytes()
             self.assertEqual((len(raw), hashlib.sha256(raw).hexdigest()), (size, digest))
             self.assertTrue(raw.startswith(title.encode() + b"\n") and raw.endswith(last.encode() + b"\n"))
             text = self.doc[name]
             lines = text.splitlines()
-            # 첫 줄은 언어 전환 하나, 제목과 한 줄 소개 바로 아래에 두 줄 인용
+            # 언어 전환, 제목, 한 문장 소개, oyer-lex 안내 한 줄, 두 줄 인용, 세 단계의 차례다
             self.assertEqual(lines[:4], [switch, "", "# oyer-harness", ""])
-            self.assertEqual(lines[5:9], ["", *quote.splitlines(), ""])
+            self.assertEqual((lines[5], lines[7]), ("", ""))
+            self.assertIn("(https://github.com/midopa-dept/oyer-lex)", lines[6])
+            self.assertEqual(lines[8:12], [*quote.splitlines(), "", start])
             self.assertEqual(text.count(quote), 1)
             self.assertIn(mention, text)
             self.assertNotIn(title, lines)
             self.assertNotIn("---", lines)
             self.assertNotIn("](#", text)
             self.assertEqual(lines.count(start), 1)
-            hero, body = text.split(f"\n{start}\n")
-            self.assertLess(hero.index("# oyer-harness"), hero.index("!["))
-            self.assertEqual(len(re.findall(r"^- ", hero, re.M)), 3)
-            for label in ("128/150 = 85.3%", "137/150 = 91.3%", "618/622 = 99.4%",
-                          "(docs/screenshot-web.png)", "$0 oyer-mcp", "pip install"):
-                self.assertIn(label, hero)
-            for term in ("Gatekeeper", "SmartScreen", "start-mac.command", "start-windows.bat",
+            self.assertEqual(lines.count(below), 1)
+            first, body = text.split(f"\n{below}\n")
+            # 처음 온 사람이 보는 곳에는 전문 용어도 점수도 두지 않는다
+            self.assertEqual(re.findall(r"^\d+\. ", first, re.M), ["1. ", "2. ", "3. "])
+            for term in ("35B", "GGUF", "MCP", "하네스", "KURE", "SQLite", "FTS5", "Modal", "v0.", "/150", "/60", "```", "!["):
+                self.assertNotIn(term, first)
+            self.assertNotIn("harness", first.replace("oyer-harness", "").lower())
+            for term in ("Gatekeeper", "SmartScreen", "start-mac.command", "start-windows.bat", "legal_search_20270101-c.db",
+                         "1.3 GB", "Enter", "Download ZIP", "LM Studio", "로컬 연결됨", "검색 시작", "원문 확인", "모델 대기 중",
+                         "http://127.0.0.1:8797/", f"({design})",
+                         # 처음 고를 모델, 문맥 길이, 메모리 확인, 예시 질문, 파일 목록, 끄는 법까지 첫 화면에서 끝난다
+                         "`Qwen3.5-4B`", "Discover", "My Models", "Context Length", "16384", "16 GB", "Start server",
+                         "Add python.exe to PATH", "`무권대리와 표현대리는 어떻게 다른가요?`", "oyer-lex-db/tree/main", "`data`", "Ctrl+C"):
+                self.assertIn(term, first)
+            for term in ("$0 oyer-mcp", "pip install",
                          "legal_search_20270101-c.db", "oyer_harness.mcp_server", "--deadline",
-                         "OYER_WEB_DEADLINE", "300", "3600", "run_ab", "score_ab", "CJK guard"):
+                         "OYER_WEB_DEADLINE", "300", "3600", "run_ab", "score_ab", "CJK guard",
+                         "OYER_NO_AUTO_DOWNLOAD=1", "--no-download", "oyer download-db", "--verify"):
                 self.assertIn(term, body)
             self.assertNotIn("[pending " + "final run]", text)
-            self.assertRegex(text, r"\bv1\.0\.0\b")
-        self.assertTrue((REPO / "docs/screenshot-web.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertRegex(text, r"\bv1\.0\.1\b")
+            # 예전 단추 이름('상담')이 찍힌 그림을 다시 싣지 않는다
+            self.assertNotIn("상담", text)
+            self.assertNotIn("screenshot", text)
+        self.assertFalse((REPO / "docs/screenshot-web.png").exists())
 
     def test_release_numbers_in_both_languages(self):
         paired = [
@@ -205,14 +220,14 @@ class DocsTest(unittest.TestCase):
             ("Q4_K_M", "UD-Q4_K_M", "35.2 GB", "8/60 (13.3%)", "55/60 (91.7%)", "+78.3%p", "47/0", "1.42e-14"),
         ]
         completed = [
-            ("Q8_0", "47/60", "5/13 (38.5%)"),
-            ("Q6_K", "45/60", "10/15 (66.7%)"),
-            ("Q4_K_M", "42/60", "8/18 (44.4%)"),
+            ("Q8_0", "47/60", "5/13 (38.5%)", "52 / 56", "0.34"),
+            ("Q6_K", "45/60", "10/15 (66.7%)", "55 / 56", "1.00"),
+            ("Q4_K_M", "42/60", "8/18 (44.4%)", "50 / 55", "0.27"),
         ]
         for name, missing in (("README.md", "미실행"), ("README.en.md", "Not run")):
             with self.subTest(name=name):
                 text = self.doc[name]
-                step = next(line for line in text.splitlines() if line.startswith("1. ") and "legal_search_" in line)
+                step = next(line for line in text.splitlines() if "legal_search_" in line and "60,616" in line)
                 for term in ("60,616", "2,007", "96,137", "2027-01-12", "OpenRAIL"):
                     self.assertIn(term, step)
                 self.assertRegex(step, r"0 OpenRAIL|OpenRAIL 자료는 0건")
@@ -224,19 +239,24 @@ class DocsTest(unittest.TestCase):
                 for term in ("bar5-60", "llama.cpp", "v1.2.0", "IQ4_NL", "8,192", "0/180", "McNemar"):
                     self.assertIn(term, modal)
                 self.assertNotIn("| Kaggle", text)
-                for term in ("75/103", "4,096", "18/28 (64.3%)", "18/103 (17.5%)", "v1.1"):
+                for term in ("75/103", "4,096", "18/28 (64.3%)", "18/103 (17.5%)", "| 77/120 | 77/120 | 75/120 |",
+                             "| 15/40 | 15/40 | 15/40 |", "-1.67", "p = 0.5"):
                     self.assertIn(term, kaggle.split("\n## ")[0])
 
     def test_readme_is_honest(self):
         t = self.doc["README.md"]
         for w in (f"v{__version__}", "개발 세트", "AGPL-3.0-or-later", "oyer init", "oyer doctor",
                   "oyer index", "oyer export-vectors", "oyer donate", "oyer ask", "--local-only",
-                  "법률 자문이 아닙니다", cli.NO_LAW, "제16회", "## 빠른 시작", "## 관련 저장소", "## 참고 및 한계"):
+                  "법률 자문이 아닙니다", cli.NO_LAW, "제16회", "## 처음 5분", "## 관련 저장소", "## 참고 및 한계"):
             self.assertIn(w, t)
         section = t.split("## 벤치마크\n")[1].split("\n## ")[0]
-        for term in ("140/150", "129/150", "128/150", "137/150", "618/622",
-                     "블라인드 홀드아웃", "사전학습에서 보았을 수 있습니다"):
+        for term in ("73/150", "94/150", "140/150", "129/150", "128/150", "137/150", "612개 중 611개", "미공개 어댑터",
+                     "이 측정만 블라인드", "12-29에 같은 문항으로 다시 쟀으므로 블라인드가 아닙니다", "사전학습에서 보았을 수 있습니다",
+                     "KURE-v1", "nlpai-lab", "FTS5", "웹 화면으로 시험 점수를 재지는 않았습니다"):
             self.assertIn(term, section)
+        # 내려받을 수 있는 모델의 점수가 미공개 어댑터의 점수보다 먼저 나온다
+        self.assertLess(section.index("129문항"), section.index("128/150"))
+        self.assertNotRegex(t.split("## 벤치마크\n")[0], r"v0\.[34]")
         # 선언문에서 그대로 옮긴 두 줄만 평서체이고 나머지는 합니다체다
         self.assertEqual(t.count(QUOTES["README.md"]), 1)
         self.assertNotRegex(t.replace(QUOTES["README.md"], ""), r"(?<![니습])다\.(?:\s|$)")
@@ -245,17 +265,90 @@ class DocsTest(unittest.TestCase):
         t = self.doc["NOTICE"]
         deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         names = [re.split(r"[<>=\[ ]", d)[0] for d in (*deps["dependencies"], *deps["optional-dependencies"]["index"], *deps["optional-dependencies"]["dense"])]
-        for w in (*names, "국가법령정보센터", "대법원", "헌법재판소", "법무부", indexer.EMBED["model"], *(archive.SOURCES[c][0] for c, *_ in archive.HF_SETS), "CC-BY-4.0", "openrail", "사람 법률 검토", *archive.HF_REVISIONS.values()):
+        for w in (*names, "국가법령정보센터", "대법원", "헌법재판소", "법무부", indexer.EMBED["model"], *(archive.SOURCES[c][0] for c, *_ in archive.HF_SETS), "CC-BY-4.0", "https://creativecommons.org/licenses/by/4.0/", "mosshoon/korean-constitutional-decisions, CC BY 4.0", "26,151", "6,017", "바꾼 점", "openrail", *archive.HF_REVISIONS.values(), "oyer-lex-db"):
             self.assertIn(w, t)
+        # 끝나지 않은 검토를 공개 고지와 사용자의 DB 에 적지 않는다
+        for text in (t, *(note for _, note in archive.SOURCES.values())):
+            for w in ("법률 검토", "확인 필요", "검토 필요"):
+                self.assertNotIn(w, text)
+
+    def test_recovery_covers_the_messages(self):
+        """실행 창에 나오는 안내마다 할 일이 두 README 에 있고, 안내 글은 실제 코드와 같다."""
+        from oyer_harness import download
+        code = pathlib.Path(download.__file__).read_text(encoding="utf-8") + "".join(p.read_text(encoding="utf-8") for p in (REPO / "launch").glob("*.txt"))
+        for start, name in (("## 실행 창의 안내", "README.md"), ("## Launcher messages", "README.en.md")):
+            table = self.doc[name].split(f"\n{start}\n")[1].split("\n## ")[0]
+            for said in ("배포한 파일과 다릅니다", "받은 파일의 SHA-256 이 다릅니다", "배포한 색인이 아니어서 자동으로 쓰지 않습니다", "링크입니다", "보통 파일이 아닙니다",
+                         "내장 디스크로 옮기고", "인터넷 주소가 아닌 곳을 가리켜 멈췄습니다", "프록시를 쓰지 않습니다", "SQLite 전문 검색(FTS5)을 지원하는", "다른 프로그램이 이 포트를 사용 중입니다"):
+                self.assertIn(said, table, name)
+                self.assertIn(said, code)
+            for term in ("**B**", "**GGUF**", "**VRAM**", "1234", "10/40", "31/40", "24/40"):
+                self.assertIn(term, self.doc[name])
+            self.assertLess(self.doc[name].index("**GGUF**"), self.doc[name].index(start))
+        for p in (REPO / "launch").glob("*.txt"):
+            self.assertRegex(p.read_text(encoding="utf-8"), r"\n[A-Z][A-Za-z0-9 ,.()_]+\.\n$")  # 영어 한 줄
+
+    def test_scores_are_not_overstated(self):
+        """검색을 쓴 점수와 쓰지 않은 점수를 가르고, 동시 검색과 배포하지 않은 것을 있는 그대로 적는다."""
+        docs = {**self.doc, **{n: (REPO / "docs" / n).read_text(encoding="utf-8") for n in ("ARCHITECTURE.md", "ARCHITECTURE.en.md")}}
+        for name, wrong, right in (
+            ("README.md", ("점수는 모두 선택형", "시험 점수는 모두"), ("선택형 시험과 O/X 문항", "모델 단독 점수와 아래 Kaggle 시험은 검색을 쓰지 않았습니다")),
+            ("README.en.md", ("All scores below", "Every exam score"), ("O/X questions", "The model-alone scores and the Kaggle test below used no search")),
+            ("ARCHITECTURE.md", ("시험 점수는 모두", "요청 하나만", "모델 파일은 내려받을 수 있지만"), ("4.1과 4.3의 하네스 점수", "HTTP 429", "기본 모델의 가중치", "v2 어댑터")),
+            ("ARCHITECTURE.en.md", ("Every exam score", "one request at a time", "The model files can be downloaded"), ("harness scores in 4.1 and 4.3", "HTTP 429", "Base model weights", "v2 adapter")),
+        ):
+            for w in wrong:
+                self.assertNotIn(w, docs[name], name)
+            for w in right:
+                self.assertIn(w, docs[name], name)
+
+    def test_weak_comparisons_are_disclosed(self):
+        """제5회의 불리한 단독 조건, 되풀이한 개발 실행, 재현할 수 없는 것을 네 문서가 모두 밝힌다."""
+        docs = {**self.doc, **{n: (REPO / "docs" / n).read_text(encoding="utf-8") for n in ("ARCHITECTURE.md", "ARCHITECTURE.en.md")}}
+        for name, terms in {
+            "README.md": ("57, 57, 57, 53, 48, 55, 56", "개발용", "이 재요청이 없었습니다", "제16회 변호사시험에서 잴 계획", "원문을 주지 않고", "그대로 재현할 수 없습니다", "유료 이용을 금지하지 않습니다", "단독(검색 없음) 10/40", "단독(검색 없음) 8/60", "24/60(이 실행은 양자화 기록 없음)", "하네스 점수에만 KURE-v1 검색"),
+            "README.en.md": ("57, 57, 57, 53, 48, 55 and 56", "development slice", "had no such retry", "For Bar 16, we plan", "closed-book recall", "not enough to reproduce", "does not prohibit paid use", "10/40 alone (no search)", "8/60 alone (no search)", "quantization not recorded for this run", "Only the harness scores used KURE-v1 search"),
+            "ARCHITECTURE.md": ("개발·비교용", "단독 실행에는 이 단계가 없었다", "제16회에서 잴 계획", "원문을 주지 않고", "그대로 재현할 수 없다", "| 48/60 |", "| 53/60 |", "모델 단독(검색 없음)", "모델 단독 칸은 검색을 쓰지 않았다", "양자화 이름이 없다"),
+            "ARCHITECTURE.en.md": ("development and ablation slice", "had no such step", "planned for the 16th exam", "closed-book recall", "not enough to reproduce", "| 48/60 |", "| 53/60 |", "Model alone (no retrieval)", "The model-alone cells used none", "does not name the quantization"),
+        }.items():
+            for term in (*terms, "p = 0.27–1.00", "24/60", "2,280/2,280", "--exam bar5", "11,068", "10,685"):
+                self.assertIn(term, docs[name], name)
+            for term in ("untouched", "손대지 않은", "preregistered", "사전 등록", "legal reasoning |", "법률 추론 평가"):
+                self.assertNotIn(term, docs[name], name)
+
+    def test_only_the_listed_exams_run(self):
+        """문서가 적은 회차만 평가 명령이 받는다. bar5 는 없는 회차라고 알리고 끝난다."""
+        from oyer_harness import run_ab
+        exams = json.loads((REPO / "src/oyer_harness/profiles/exams.json").read_text(encoding="utf-8"))["exams"]
+        self.assertEqual(sorted(exams), ["bar14", "bar15", "bar16"])
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
+            code = run_ab.main(["--exam", "bar5", "--questions", str(pathlib.Path(tmp) / "q.jsonl"), "--out-dir", str(pathlib.Path(tmp) / "o")])
+        self.assertEqual(code, 2)
+        self.assertIn("모르는 회차: bar5", out.getvalue())
+
+    def test_architecture(self):
+        """두 언어의 구조가 같고, 상대 링크가 모두 열리고, 두 번째 Engram 시험을 부풀리지 않는다."""
+        docs = {n: (REPO / "docs" / n).read_text(encoding="utf-8") for n in ("ARCHITECTURE.md", "ARCHITECTURE.en.md")}
+        shape = lambda t: ([len(x) for x in re.findall(r"^(#+) ", t, re.M)], len(re.findall(r"^\|", re.sub(r"(?s)```.*?```", "", t), re.M)), t.count("```"))  # noqa: E731
+        self.assertEqual(*map(shape, docs.values()))
+        for name, text in docs.items():
+            for link in re.findall(r"\]\((?!https?:)([^)#]+)", text):
+                self.assertTrue((REPO / "docs" / link).is_file(), (name, link))
+            for term in ("129/150", "128/150", "KURE-v1", "`adaptive`", "v1.0.1", "77/120 (64.17%)", "75/120 (62.50%)", "15/40 (37.50%)",
+                         "480", "0.025", "HOLD", "Qwen3.5-4B"):
+                self.assertIn(term, text, name)
+        for name in ("README.md", "README.en.md"):
+            for link in re.findall(r"\]\((?!https?:)([^)#]+)", self.doc[name]):
+                self.assertTrue((REPO / link).is_file(), (name, link))
 
     def test_agents_keeps_the_rules(self):
         t = self.doc["AGENTS.md"]
-        for w in ("선고일 < cutoff", "profiles/exams.json", "score_ab.py", "check_path", "QUESTION_KEYS", "OYER_DATA_ROOT", "SourcePlugin", "OYER_PRIVATE_WORDS"):
+        for w in ("선고일 < cutoff", "profiles/exams.json", "score_ab.py", "check_path", "QUESTION_KEYS", "OYER_DATA_ROOT", "download.py", "OYER_NO_AUTO_DOWNLOAD", "SourcePlugin", "OYER_PRIVATE_WORDS"):
             self.assertIn(w, t)
 
     def test_package(self):
         d = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-        self.assertEqual((d["project"]["version"], __version__, d["project"]["scripts"]), ("1.0.0", "1.0.0", {"oyer": "oyer_harness.cli:main"}))
+        self.assertEqual((d["project"]["version"], __version__, d["project"]["scripts"]), ("1.0.1", "1.0.1", {"oyer": "oyer_harness.cli:main"}))
         data = {p for g in d["tool"]["setuptools"]["package-data"]["oyer_harness"] for p in (REPO / "src" / "oyer_harness").glob(g)}
         pkg = REPO / "src" / "oyer_harness"
         assets = {pkg / "web" / f for f in ("index.html", "app.js", "style.css")}
@@ -336,8 +429,9 @@ class CliCase(unittest.TestCase):
         except ValueError:
             return code, out.getvalue()
 
-    def init(self, *more, **kw):
-        return self.go("init", "--json", "--no-kiwi", "--workers", "1", "--manifest", str(self.manifest), *more, **kw)
+    def init(self, *more, sources=("--include-openrail",), **kw):
+        """합성 판결은 두 출처에 나뉘어 있어 기본으로 둘 다 받는다. 기본 동작(hf/prec 빼기)은 test_guided 가 본다."""
+        return self.go("init", "--json", *sources, "--no-kiwi", "--workers", "1", "--manifest", str(self.manifest), *more, **kw)
 
     def doctor(self, *more, **kw):
         code, out = self.go("doctor", "--json", "--manifest", str(self.manifest), *more, **kw)
@@ -393,7 +487,7 @@ class InitTest(CliCase):
         n = len(self.seen)
         code, out = self.init("--resume", key=True)
         self.assertEqual((code, self.states(out), len(self.seen)), (0, ["skipped", "skipped", "done", "skipped", "skipped"], n))
-        self.assertIn("회차 bar15", self.go("init", "--no-kiwi", "--workers", "1", "--manifest", str(self.manifest), "--resume")[1])
+        self.assertIn("회차 bar15", self.go("init", "--include-openrail", "--no-kiwi", "--workers", "1", "--manifest", str(self.manifest), "--resume")[1])
 
     def test_wrong_hash_stops_and_leaves_only_the_part(self):
         good = self.files["/hf/prec/p2.parquet"]

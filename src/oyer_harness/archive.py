@@ -199,7 +199,7 @@ SOURCES = {
     "legacy/base/prec": (None, "옛 자료 DB precedents"), "legacy/base/law": (None, "옛 자료 DB statutes"),
     "legacy/base/rule": (None, "옛 자료 DB formal_rules"), "legacy/sc_bulk": (None, "옛 대법원 수집 DB precedents"),
     "legacy/cc_bulk": (None, "옛 헌재 수집 DB cc_decisions"), "legacy/extra/law": (None, "옛 추가 법령 DB statutes"),
-    "hf/prec": ("https://huggingface.co/datasets/joonhok-exo-ai/korean_law_open_data_precedents", f"rev {HF_REVISIONS['hf/prec']} · HF 메타데이터 표기는 openrail. 공개 배포 전 사람 법률 검토 필요"),
+    "hf/prec": ("https://huggingface.co/datasets/joonhok-exo-ai/korean_law_open_data_precedents", f"rev {HF_REVISIONS['hf/prec']} · HF 메타데이터 표기는 openrail. 재배포 조건을 확인하지 못해 재배포하지 않는다"),
     "hf/detc": ("https://huggingface.co/datasets/mosshoon/korean-constitutional-decisions", f"rev {HF_REVISIONS['hf/detc']} · CC-BY-4.0")}
 # (출처, 폴더, 판의 날짜, {파일: SHA-256}). 해시가 다르면 읽지 않는다
 HF_SETS = (
