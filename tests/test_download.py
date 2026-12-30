@@ -274,6 +274,32 @@ class PathReceiveTest(ReceiveTest):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_windows_simulated_reuse_after_close(self):
+        """잠금이 풀린 직후 다른 창이 같은 파일에 새로 받은 내용도 지우면 안 된다."""
+        real = dl.Folder.move
+
+        def late(place, name, new):
+            if name == self.part.name:
+                self.part.write_bytes(b"mine")  # 번호가 그대로인 경우를 확실히 만든다
+            real(place, name, new)
+
+        self.seed(b"X" + BODY[1:])
+        with mock.patch.object(dl.Folder, "move", late):
+            self.fail_with(2, "지우지 않았습니다")
+        self.assertEqual(self.part.read_bytes(), b"mine")
+
+    def test_windows_simulated_write_before_retire(self):
+        real = dl.Folder.retire
+
+        def late(place, name, mine):
+            self.part.write_bytes(b"mine")
+            real(place, name, mine)
+
+        self.seed(b"X" + BODY[1:])
+        with mock.patch.object(dl.Folder, "retire", late):
+            self.fail_with(2, "지우지 않았습니다")
+        self.assertEqual(self.part.read_bytes(), b"mine")
+
     def test_busy_rename_waits(self):
         self.seed(BODY)
         with dl.Folder(self.dir) as place:
@@ -605,6 +631,9 @@ class AddressTest(Base):
             return [(socket.AF_INET6 if ":" in a else socket.AF_INET, type, 6, "", (a, port, 0, 0) if ":" in a else (a, port)) for a in answer]
 
         class Tls:
+            verify_mode = ssl.CERT_REQUIRED
+            check_hostname = True
+
             def wrap_socket(tls, sock, server_hostname):
                 self.sni.append(server_hostname)
                 return sock
@@ -837,6 +866,19 @@ class CommandTest(Base):
         with mock.patch.object(web_ui, "pick_index", return_value=None):
             self.assertEqual(web_ui.main(["--no-browser", "--no-download"]), 2)
 
+    def test_windows_simulated_slow_refusal(self):
+        """빈 포트의 연결 거절이 늦어도 단독으로 쓸 수 있으면 실행한다."""
+        import wait_ready
+        with mock.patch.object(socket, "SO_EXCLUSIVEADDRUSE", 1, create=True), mock.patch.object(socket, "socket") as sock, \
+                mock.patch.object(http.client, "HTTPConnection") as connection:
+            connection.return_value.connect.side_effect = TimeoutError
+            self.assertEqual(wait_ready.probe(8797), wait_ready.FREE)
+            bound = sock.return_value.__enter__.return_value
+            bound.setsockopt.assert_called_with(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            bound.bind.assert_called_with(("127.0.0.1", 8797))
+            bound.bind.side_effect = OSError
+            self.assertEqual(wait_ready.probe(8797), wait_ready.OTHERS)
+
     def test_launcher_offers_then_starts(self):
         import launch_windows as lw
         with mock.patch.object(lw, "ROOT", self.dir.parent), mock.patch.object(dl, "default_index", return_value=self.dest) as find, \
@@ -933,7 +975,7 @@ class MutationTest(unittest.TestCase):
                 ("있는 이름을 덮어쓴다", lambda: mock.patch.object(dl.Folder, "link", lambda s, a, b: os.replace(a, b, src_dir_fd=s.fd, dst_dir_fd=s.fd)), ["FolderTest.test_file_that_appears_is_not_replaced"]),
                 ("센 뒤의 변경을 보지 않는다", lambda: src(dl.Part, "publish", "stamp(mine) != seal", "False"), ["FolderTest.test_change_after_the_count"]),
                 ("바뀐 이름을 지운다", lambda: src(dl.Part, "publish", "mine = self.place.own(spec.name, self.fd)", "try:\n                mine = self.place.own(spec.name, self.fd)\n            except DownloadError:\n                self.place.remove(spec.name)\n                raise"), ["FolderTest.test_contested_destination_is_preserved"]),
-                ("지우기 전에 다시 보지 않는다", lambda: src(dl.Folder, "retire", "(now := self.entry(aside)) is not None and same(mine, now)", "True"), ["ReceiveTest.test_replaced_part_survives_the_cleanup", "FolderTest.test_destination_taken_during_rollback_is_preserved"]),
+                ("지우기 전에 다시 보지 않는다", lambda: src(dl.Folder, "retire", "(moved := self.entry(aside)) is not None and stamp(moved) == stamp(now)", "True"), ["ReceiveTest.test_replaced_part_survives_the_cleanup", "FolderTest.test_destination_taken_during_rollback_is_preserved"]),
                 ("돌려놓으며 덮어쓴다", lambda: src(dl.Folder, "retire", "self.link(aside, name)", "self.move(aside, name); return"), ["FolderTest.test_destination_taken_during_rollback_is_preserved"]),
                 ("덮어쓰는 이름 바꾸기를 쓴다", lambda: src(dl.Folder, "can_publish", "if not RENAME_KEEPS", "if False"), ["FolderTest.test_systems_whose_rename_replaces_are_refused"]),
                 ("잠금 오류를 넘긴다", lambda: src(dl.Part, "lock", 'raise DownloadError("이 디스크', 'e = DownloadError("이 디스크', "실행하세요.\", 2) from None", "실행하세요.\", 2)"), ["FolderTest.test_disks_that_cannot_do_it_safely"]),

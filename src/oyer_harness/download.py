@@ -371,12 +371,13 @@ class Folder:
 
         이름을 보고 지우는 사이에도 바뀔 수 있다. 그래서 아무도 모르는 이름으로 옮겨 놓고 다시 본 뒤에 지운다."""
         now = self.entry(name)
-        if now is None or not same(mine, now):
+        # Windows에서는 닫으면서 잠금이 풀린다. 그 뒤 같은 번호에 새로 쓴 내용은 지우지 않는다.
+        if now is None or not same(mine, now) or now.st_size != mine.st_size:
             raise DownloadError(f"작업하는 동안 {name} 이 바뀌어 멈췄습니다. 그 이름의 파일은 지우지 않았습니다. 다시 실행하세요.", 2)
         aside = f".oyer-{secrets.token_hex(8)}.tmp"
         self.move(name, aside)
         with contextlib.suppress(DownloadError):  # 링크나 폴더도 우리 것이 아니다
-            if (now := self.entry(aside)) is not None and same(mine, now):
+            if (moved := self.entry(aside)) is not None and stamp(moved) == stamp(now):
                 return self.remove(aside)
         try:  # 옮긴 것이 남의 것이다. 그사이 또 생긴 이름을 덮어쓰지 않고 돌려놓는다
             if AT:

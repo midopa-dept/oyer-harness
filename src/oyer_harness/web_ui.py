@@ -146,6 +146,8 @@ class Consultation:
 
 
 class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"  # Windows에서는 켜면 두 서버가 같은 포트를 나눠 잡을 수 있다
+
     def __init__(self, index, port=PORT, *, host=HOST, probes=PROBES, profile=None, bias=None, deadline_s=300):
         if host != HOST:
             raise ValueError("127.0.0.1 전용 서버입니다.")

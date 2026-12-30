@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -344,6 +345,7 @@ assert library.SearchEngineV2 is search.SearchEngineV2
         self.assertEqual(fetch(self.port, "/api/detect-llm")[2]["servers"],
                          [dict(name="Mock", base_url=self.url, models=["local", "<b>test</b>"])])
         self.assertEqual(wait_ready.probe(self.port), wait_ready.OURS)
+        self.assertEqual(bool(web_ui.Server.allow_reuse_address), os.name != "nt")
         self.assertEqual(wait_ready.probe(self.model.server_port), wait_ready.OTHERS)
 
     def test_no_external_urls_or_credentials(self):
@@ -538,19 +540,22 @@ raise SystemExit(main(['web','--help']))"""
             shutil.copytree(ROOT / name, folder / name)
         bat = shutil.copy2(ROOT / "start-windows.bat", folder)
         base = {k: v for k, v in os.environ.items() if not k.startswith("OYER_")}
+        with socket.socket() as spare:
+            spare.bind(("127.0.0.1", 0))
+            base["OYER_WEB_PORT"] = str(spare.getsockname()[1])
         system = os.path.join(os.environ["SystemRoot"], "System32")
         for path in (os.environ["PATH"], os.pathsep.join((str(Path(sys.executable).parent), system))):
             env = {k: v for k, v in base.items() if k.upper() != "PATH"} | {"PATH": path}
 
             def go(*flags, **more):
-                p = subprocess.run(["cmd", "/d", "/c", str(bat), *flags], env=env | more, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+                p = subprocess.run(["cmd", "/d", "/c", Path(bat).name, *flags], cwd=folder, env=env | more, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
                 return p.returncode, p.stdout.decode("utf-8", "replace")
             for flags in (["--check"], ["--no-download", "--check"], ["--check", "--no-download"]):
                 self.assertEqual(go(*flags, OYER_WEB_INDEX=str(self.k.index))[0], 0, flags)
             self.assertEqual(go("--check")[0], 1)
             code, out = go("--no-download")
             self.assertEqual((code, "꺼져 있습니다" in out), (1, True), out)
-            code, out = go("a&b.db")
+            code, out = go("a&b file.db")  # 공백을 넣어 cmd에 따옴표로 묶인 인자 하나를 준다
             self.assertEqual((code, "Supported options" in out), (1, True), out)
 
     def test_windows_encoding(self):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oyer-harness"
-version = "1.0.1"
+version = "1.0.2"
 description = "한국 법령·판례 원문으로 답과 인용을 검증하는 질의 도구와 변호사시험 A/B 평가"
 readme = "README.md"
 requires-python = ">=3.11"
