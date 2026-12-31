@@ -172,7 +172,7 @@ We ran the 150 questions of the 14th exam on two development builds made before 
 
 The earlier build's score is a first measurement taken after its hashes were fixed. The later build was designed with that score already known. Its instructions barred reading the exam's questions and answers, but the design was not made in ignorance of the score. We therefore call the later score a re-measurement. It was not higher. The questions have since been used to check later development work, so we will not use this exam as a blind test again. The hash record of the earlier build was kept internally and was not published at the time.
 
-The evaluation command in v1.0.0, v1.0.1 and v1.0.2 uses the later build's search and solving code. We have not rerun the 14th exam on a public release.
+The evaluation command in v1.0.0, v1.0.1, v1.0.2 and v1.0.3 uses the later build's search and solving code. We have not rerun the 14th exam on a public release.
 
 The earlier build's comparison is more even than the one on the 5th exam. Both arms answered all 150 questions, with a mean output per question of 11,068 tokens for the model alone and 10,685 with the harness. The harness alone was right on 63 questions and the model alone on 7 (McNemar p = 2.3e-12).
 

@@ -6,6 +6,7 @@ import pathlib
 import sqlite3
 import subprocess
 import sys
+import unicodedata
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -175,6 +176,52 @@ class MCPTest(V3Base):
         Index(db)
         with self.assertRaises(sqlite3.OperationalError):
             db.execute("CREATE TABLE forbidden(i)")
+
+    def test_mixed_hanja_never_picks_another_act(self):
+        """軍형법에서 한자를 버리면 형법이 된다. 조회, 열람, 인용 대조 어디서도 다른 법으로 바꾸지 않는다."""
+        with contextlib.closing(sqlite3.connect(self.k.index)) as db, db:
+            body = db.execute("SELECT body FROM statutes WHERE law='민법' AND article='제454조'").fetchone()[0]
+            db.execute("INSERT OR REPLACE INTO law_aliases VALUES('5ㆍ18민','민법')")
+            db.execute("INSERT OR REPLACE INTO law_aliases VALUES('민','민법')")
+        names = ["軍민법", unicodedata.normalize("NFD", "軍민법"), "韓國 민법", "軍민"]
+        asks = [request("initialize", 0)] + [request("tools/call", 1, name="statute_query", arguments=dict(law_name=n, article="454")) for n in names]
+        asks += [request("tools/call", 1, name="read_source", arguments=dict(source_key=f"statute:{n}:제454조")) for n in names]
+        asks.append(request("tools/call", 1, name="audit_citations", arguments=dict(citations=[dict(source_key=f"statute:{n}:제454조", quote=body[:60]) for n in names])))
+        asks += [request("tools/call", 1, name="statute_query", arguments=dict(law_name=n, article="454")) for n in ("민", "5·18민", "5ㆍ18 민")]
+        got = [r["result"] for r in pipe(self.k.index, asks)[1:]]
+        data = lambda r: json.loads(r["content"][0]["text"])["data"]
+        self.assertEqual([data(r) for r in got[:4]], [[]] * 4)
+        self.assertTrue(all(r["isError"] for r in got[4:8]))
+        self.assertEqual([c["ok"] for c in data(got[8])], [False] * 4)
+        self.assertEqual([data(r)[0]["source_key"] for r in got[9:]], ["statute:민법:제454조"] * 3)
+
+    def test_empty_answers_say_why(self):
+        with contextlib.closing(sqlite3.connect(self.k.index)) as db, db:
+            db.execute("DELETE FROM statute_gaps")
+            db.executemany("INSERT INTO statute_gaps VALUES(?,?,?,?,?)", [("민법 제9조의9", "민법", "제9조의9", "시행 전 문언뿐", "2099-03-01"),
+                                                                           ("이름뿐인법 제1조", "이름뿐인법", "제1조", "구간을 모름", None),
+                                                                           ("띄어 쓴ㆍ이름에 관한 법률 제1조", "띄어 쓴ㆍ이름에 관한 법률", "제1조", "시행 전 문언뿐", "2099-06-03")])
+            db.execute("DELETE FROM known_absent")
+            db.execute("INSERT INTO known_absent(case_no,court,cited_by,not_found,in_archive) VALUES('99다9','대법원',1,0,0),('99다8','대법원',0,0,1)")
+        asks = [("statute_query", dict(law_name="민법", article="9-9"), "2099-03-01 시행 예정"), ("statute_query", dict(law_name="민법", article="9999"), "번호가 다를"),
+                ("statute_query", dict(law_name="민법", query="쀍뛟"), "그 낱말을"), ("statute_query", dict(law_name="이름뿐인법", article="1"), "시행 중인 글이"),
+                ("statute_query", dict(law_name="이름뿐인법", article="2"), "이름만 실렸고"), ("statute_query", dict(law_name="이름뿐인법", query="낱말"), "이름만 실렸고"),
+                ("statute_query", dict(law_name="없는법", article="1"), "이 이름으로는"), ("statute_query", dict(law_name="민", article="1"), "이 이름으로는"),
+                ("statute_query", dict(query="쀍뛟"), "낱말을 줄이거나"), ("precedent_search", dict(case_no="99다9"), "인용된 기록"), ("precedent_search", dict(case_no="99다8"), "찾지 못했습니다. 그런"), ("precedent_search", dict(case_no="99다9, 98다9"), "찾지 못했습니다. 그런"),
+                ("statute_query", dict(law_name="민법", article="첫째 조문"), "번호를 읽지"), ("statute_query", dict(law_name="띄어쓴·이름에관한법률", article="1"), "2099-06-03 시행 예정"),
+                ("statute_query", dict(law_name=unicodedata.normalize("NFD", "민법"), article="454"), None), ("statute_query", dict(law_name=" 민 법 ", article="454"), None),
+                ("precedent_search", dict(case_no="98다9"), "없다는 뜻은"), ("precedent_search", dict(query="쀍뛟"), "없다는 뜻은"), ("statute_query", dict(law_name="민법", article="454"), None)]
+        replies = pipe(self.k.index, [request("initialize", 0)] + [request("tools/call", i, name=n, arguments=a) for i, (n, a, _) in enumerate(asks, 1)])
+        for (name, args, want), r in zip(asks, replies[1:]):
+            got = json.loads(r["result"]["content"][0]["text"])
+            self.assertEqual(want is None, bool(got["data"]), (name, args, got))
+            if want is None:
+                self.assertNotIn("note", got)
+            else:
+                self.assertIn(want, got["note"], (name, args))
+        self.assertNotIn("이 색인의 다른 판례", json.dumps(replies, ensure_ascii=False))
+        self.assertNotIn("싣지 않은", json.dumps(replies, ensure_ascii=False))
+        self.assertNotIn("비슷한 이름", json.loads(replies[8]["result"]["content"][0]["text"])["note"])
 
     def test_stdout_is_utf8_lf_even_under_a_legacy_locale(self):
         payload = b"".join((json.dumps(req) + "\n").encode() for req in

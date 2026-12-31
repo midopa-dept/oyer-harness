@@ -76,7 +76,7 @@ Context Length is how much the model reads at once. Set it to at least 16,384 to
 
 ## Search index
 
-This document describes v1.0.2. The launcher downloads `legal_search_20270101-c.db`, which contains 60,616 precedents, 2,007 statutes (96,137 provisions as of 2027-01-12) and 0 OpenRAIL records. The program uses only the Python standard library, so there is no `pip install`. Your Python must include SQLite full-text search (FTS5).
+This document describes v1.0.3. The launcher downloads `legal_search_20270101-c.db`, which contains 60,616 precedents, 2,007 statutes (96,137 provisions as of 2027-01-12) and 0 OpenRAIL records. The program uses only the Python standard library, so there is no `pip install`. Your Python must include SQLite full-text search (FTS5).
 
 - The launcher and `oyer web` check the size and SHA-256 of this file every time they start, including a file you copied in yourself. If they differ, the file is not opened and stays where it is.
 - The launcher downloads one fixed file from [oyer-lex-db](https://huggingface.co/datasets/midopa-dept/oyer-lex-db). It accepts only HTTPS and Hugging Face hosts (`huggingface.co`, `*.huggingface.co`, `*.hf.co`) and checks on every connection that the address is a public IP. It ignores proxy settings. The published index is 1,299,222,528 bytes.
@@ -120,7 +120,7 @@ Copy one example and adjust the absolute paths to your Python executable and ext
 }
 ```
 
-Search with `statute_query` or `precedent_search`, open the text with `read_source` and check quotations with `audit_citations`.
+Search with `statute_query` or `precedent_search`, open the text with `read_source` and check quotations with `audit_citations`. When nothing is found, the `note` field says why: no act was found under that name, only its name is held with no text in force on the reference date, or the article number does not match. Less common short names may not be recognized, so try the official name.
 
 ## Developer CLI
 
@@ -183,7 +183,7 @@ The scores below come from multiple-choice exams and O/X questions. They do not 
 
 ### Pre-release measurements
 
-These scores come from two development builds made before v1.0.0. In this table, the **earlier build** is internal version v0.3 and the **later build** is v0.4. They are not scores for the public releases v1.0.0, v1.0.1 or v1.0.2.
+These scores come from two development builds made before v1.0.0. In this table, the **earlier build** is internal version v0.3 and the **later build** is v0.4. They are not scores for the public releases v1.0.0, v1.0.1, v1.0.2 or v1.0.3.
 
 | Exam | Build | Model | Model alone | With harness |
 |---|---|---|---:|---:|

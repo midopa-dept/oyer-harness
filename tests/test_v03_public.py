@@ -348,7 +348,7 @@ class DocsTest(unittest.TestCase):
 
     def test_package(self):
         d = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-        self.assertEqual((d["project"]["version"], __version__, d["project"]["scripts"]), ("1.0.2", "1.0.2", {"oyer": "oyer_harness.cli:main"}))
+        self.assertEqual((d["project"]["version"], __version__, d["project"]["scripts"]), ("1.0.3", "1.0.3", {"oyer": "oyer_harness.cli:main"}))
         data = {p for g in d["tool"]["setuptools"]["package-data"]["oyer_harness"] for p in (REPO / "src" / "oyer_harness").glob(g)}
         pkg = REPO / "src" / "oyer_harness"
         assets = {pkg / "web" / f for f in ("index.html", "app.js", "style.css")}

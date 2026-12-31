@@ -8,10 +8,10 @@ import re
 import sqlite3
 import sys
 from pathlib import Path
+import unicodedata
 
 from . import __version__, indexer, textindex
 from .tools import article_of
-from .textindex import squash
 from .common import canon_law, find_cases, quote_check, terms
 from .corpus import check_path, ro
 from .v05 import grade, paragraph, redact, window
@@ -62,6 +62,11 @@ OTHER_OPINION = re.compile(
 )
 
 
+def name_key(name):
+    """Same act, different typing: decomposed Hangul, spacing, punctuation, two middle dots."""
+    return re.sub(r"[\W_ㆍ]+", "", unicodedata.normalize("NFC", name))
+
+
 def statute_dates(row):
     if row is None or "effective_from" not in row.keys():
         return {}
@@ -105,7 +110,6 @@ class Index:
         self.cutoff, self.as_of = meta["cutoff"], meta["law_as_of"]
         if db.execute("SELECT 1 FROM precedents WHERE decided_on>=? LIMIT 1", (self.cutoff,)).fetchone():
             raise ValueError("index exceeds cutoff")
-        self.aliases = dict(db.execute("SELECT alias_key,law FROM law_aliases"))
         self.ready = False
 
     @cached_property
@@ -113,10 +117,29 @@ class Index:
         return dict(self.db.execute("""SELECT court, max(decided_on) FROM precedents
             WHERE decided_on<>'' AND decided_on<? GROUP BY court ORDER BY court""", (self.cutoff,)))
 
+    def unambiguous(self, sql):
+        out = {}
+        for typed, law in self.db.execute(sql):
+            out.setdefault(name_key(typed), set()).add(law)
+        return {k: v.pop() for k, v in out.items() if len(v) == 1}
+
+    @cached_property
+    def law_names(self):
+        """Official names, including acts held without text in force."""
+        return self.unambiguous("SELECT law,law FROM statutes UNION SELECT law,law FROM statute_gaps")
+
+    @cached_property
+    def aliases(self):
+        return self.unambiguous("SELECT alias_key,law FROM law_aliases")
+
     def law(self, name):
-        name = canon_law(name)
+        name = canon_law(unicodedata.normalize("NFC", name))
+        # Official names win. No letter is dropped, so mixed Hanja stays unresolved
+        # instead of turning one act into another.
+        key = name_key(name)
+        if key in self.law_names:
+            return self.law_names[key]
         # Some public indexes contain the act but omit its common short name.
-        key = squash(name)
         return self.aliases.get(key, "국가배상법" if key == "국배법" else name)
 
     def case(self, no):
@@ -253,6 +276,39 @@ class Index:
             out.append({"index": i, **result})
         return out
 
+    def absent(self, name, args):
+        """Why a lookup came back empty. An index gap must not read as "no such law"."""
+        def one(sql, *values):
+            return self.db.execute(sql, values).fetchone()
+        if name == "precedent_search":
+            no = args.get("case_no", "")
+            asked = find_cases(no) or [no]
+            # One number only: a reason for the first is not a reason for the rest.
+            row = one("SELECT cited_by FROM known_absent WHERE case_no=?", asked[0]) if no and self.safe(no) == no and len(asked) == 1 else None
+            if row and row[0]:
+                return "인용된 기록은 있지만 원문은 이 색인에 없는 사건입니다."
+            return "이 색인에서 찾지 못했습니다. 그런 판례가 없다는 뜻은 아닙니다."
+        law, article = self.law(args.get("law_name", "")), args.get("article", "")
+        if not law:
+            return "이 색인에서 찾지 못했습니다. 낱말을 줄이거나 바꿔 보세요."
+        held = one("SELECT 1 FROM statutes WHERE law=?", law)
+        if article:
+            article = article_of(f"제{article}조" if article.isdigit() else article)
+            if not article:
+                return "조문 번호를 읽지 못했습니다. '750'이나 '제750조의2'처럼 적어 주세요."
+            gap = one("SELECT next_from FROM statute_gaps WHERE law=? AND article=?", law, article)
+            if gap:
+                return "이 조문은 기준일에 시행 중인 글이 색인에 없습니다." + (f" {gap[0]} 시행 예정인 글이 있습니다." if gap[0] else "")
+        if held:
+            return "이 법은 있지만 그 조문을 찾지 못했습니다. 삭제됐거나 번호가 다를 수 있습니다." if article else "이 법에서 그 낱말을 찾지 못했습니다."
+        if one("SELECT 1 FROM statute_gaps WHERE law=?", law):
+            return "이 법은 이름만 실렸고 기준일에 시행 중인 글이 색인에 없습니다."
+        key = name_key(law)
+        near = sorted((v for k, v in self.law_names.items() if key in k), key=lambda x: (len(x), x))[:5] if len(key) > 1 else []
+        # An unlisted short name looks the same as an act we do not hold, so do not claim either.
+        return ("이 이름으로는 이 색인에서 법을 찾지 못했습니다. 약칭이면 정식 이름으로 다시 찾아 보세요. 그런 법이 없다는 뜻은 아닙니다."
+                + (f" 비슷한 이름: {', '.join(near)}" if near else ""))
+
     def dispatch(self, req):
         if not isinstance(req, dict) or req.get("jsonrpc") != "2.0" or not isinstance(req.get("method"), str):
             return error(None, -32600, "Invalid Request")
@@ -288,6 +344,8 @@ class Index:
                 data = getattr(self, name)(**args)
                 payload = {"cutoff": self.cutoff, "law_as_of": self.as_of,
                            "court_dates": self.court_dates, "data": data}
+                if data == []:
+                    payload["note"] = self.absent(name, args)
                 result = {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}], "isError": False}
             except ValueError:
                 result = {"isError": True, "content": [{"type": "text", "text": "조회 대상 또는 인자가 올바르지 않습니다"}]}
