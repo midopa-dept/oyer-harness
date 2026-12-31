@@ -38,7 +38,7 @@ class PublicIndexTest(unittest.TestCase):
         from oyer_harness.common import sha256_file
         archive = pathlib.Path(os.environ["OYER_PUBLIC_ARCHIVE"])
         with contextlib.closing(ro(archive)) as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM statutes").fetchone()[0], 2066)
+            self.assertEqual(db.execute("SELECT count(*) FROM statutes").fetchone()[0], 5574)
             self.assertEqual(db.execute("""SELECT count(*) FROM raw_documents JOIN sources USING(source_id)
                                            WHERE code='hf/prec'""").fetchone()[0], 0)
         with contextlib.closing(ro(os.environ["OYER_PUBLIC_INDEX"])) as db:
@@ -50,7 +50,7 @@ class PublicIndexTest(unittest.TestCase):
             index = Index(db)
             self.assertEqual(index.as_of, "2027-01-12")
             self.assertEqual(tuple(db.execute("SELECT count(DISTINCT law),count(*) FROM statutes").fetchone()),
-                             (2007, 96137))
+                             (5533, 203926))
             self.assertEqual(dict(db.execute("SELECT court,count(*) FROM precedents GROUP BY court")),
                              {"대법원": 52182, "헌법재판소": 8434})
             for law, number, key in (("공정거래법", "1", "독점규제 및 공정거래에 관한 법률:제1조"),
@@ -108,6 +108,21 @@ class MCPTest(V3Base):
             index = Index(db)
             self.assertIsNone(index.source(key))
             self.assertIsNotNone(index.source(key + ",93추176"))
+
+    def test_act_without_article_numbers(self):
+        with contextlib.closing(sqlite3.connect(self.k.index)) as db, db:
+            db.execute("""UPDATE statutes SET law='연호에 관한 법률', article='전문', statute_key='연호에 관한 법률 전문', sort=1
+                          WHERE law='민법' AND article='제454조'""")
+        with contextlib.closing(ro(self.k.index)) as db:
+            index = Index(db)
+            row, = index.statute_query(law_name="연호에 관한 법률", article=" 전문 ")
+            self.assertEqual(row["source_key"], "statute:연호에 관한 법률:전문")
+            quote = index.source(row["source_key"])["body"][:20]
+            self.assertTrue(index.audit_citations([dict(source_key=row["source_key"], quote=quote)])[0]["ok"])
+            self.assertEqual(index.statute_query(law_name="연호에 관한 법률", article="1"), [])
+        reply = pipe(self.k.index, [request("initialize", 1), request("tools/call", 2, name="statute_query",
+                     arguments={"law_name": "연호에 관한 법률", "article": "1"})])[-1]
+        self.assertIn("'전문'", json.dumps(reply, ensure_ascii=False))
 
     def test_branch_and_future_statutes(self):
         key = "statute:상법:제335조의3"

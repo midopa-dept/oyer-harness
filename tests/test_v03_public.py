@@ -195,11 +195,11 @@ class DocsTest(unittest.TestCase):
                 self.assertNotIn(term, first)
             self.assertNotIn("harness", first.replace("oyer-harness", "").lower())
             for term in ("Gatekeeper", "SmartScreen", "start-mac.command", "start-windows.bat", "legal_search_20270101-c.db",
-                         "1.3 GB", "Enter", "Download ZIP", "LM Studio", "로컬 연결됨", "검색 시작", "원문 확인", "모델 대기 중",
+                         "1.5 GB", "Enter", "Download ZIP", "LM Studio", "로컬 연결됨", "검색 시작", "원문 확인", "모델 대기 중",
                          "http://127.0.0.1:8797/", f"({design})",
                          # 처음 고를 모델, 문맥 길이, 메모리 확인, 예시 질문, 파일 목록, 끄는 법까지 첫 화면에서 끝난다
                          "`Qwen3.5-4B`", "Discover", "My Models", "Context Length", "16384", "16 GB", "Start server",
-                         "Add python.exe to PATH", "`무권대리와 표현대리는 어떻게 다른가요?`", "oyer-lex-db/tree/main", "`data`", "Ctrl+C"):
+                         "Add python.exe to PATH", "`무권대리와 표현대리는 어떻게 다른가요?`", "oyer-lex-db/tree/main/v1.1.0", "`data`", "Ctrl+C"):
                 self.assertIn(term, first)
             for term in ("$0 oyer-mcp", "pip install",
                          "legal_search_20270101-c.db", "oyer_harness.mcp_server", "--deadline",
@@ -228,7 +228,7 @@ class DocsTest(unittest.TestCase):
             with self.subTest(name=name):
                 text = self.doc[name]
                 step = next(line for line in text.splitlines() if "legal_search_" in line and "60,616" in line)
-                for term in ("60,616", "2,007", "96,137", "2027-01-12", "OpenRAIL"):
+                for term in ("60,616", "5,533", "203,926", "2027-01-12", "OpenRAIL"):
                     self.assertIn(term, step)
                 self.assertRegex(step, r"0 OpenRAIL|OpenRAIL 자료는 0건")
                 modal, kaggle = text.split("### Modal", 1)[1].split("### Kaggle 4B Legal Engram")
@@ -348,7 +348,7 @@ class DocsTest(unittest.TestCase):
 
     def test_package(self):
         d = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-        self.assertEqual((d["project"]["version"], __version__, d["project"]["scripts"]), ("1.0.3", "1.0.3", {"oyer": "oyer_harness.cli:main"}))
+        self.assertEqual((d["project"]["version"], __version__, d["project"]["scripts"]), ("1.1.0", "1.1.0", {"oyer": "oyer_harness.cli:main"}))
         data = {p for g in d["tool"]["setuptools"]["package-data"]["oyer_harness"] for p in (REPO / "src" / "oyer_harness").glob(g)}
         pkg = REPO / "src" / "oyer_harness"
         assets = {pkg / "web" / f for f in ("index.html", "app.js", "style.css")}

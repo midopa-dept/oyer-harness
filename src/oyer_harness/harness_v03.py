@@ -260,6 +260,8 @@ class ToolBoxV3:
             near = [x for x in self.lib.laws if textnorm(law_name)[:2] in textnorm(x)][:6]
             return False, f"자료에 없는 법령: {clip(law_name, 40)}" + (f". 비슷한 이름: {', '.join(near)}" if near else ""), True
         r = self.lib.statute(law, art) if art else None
+        if not r and self.lib.statute(law, "전문"):
+            return False, f"{law}: 조문 번호가 없는 법. article 에 '전문'이라고 적으면 글 전체를 읽는다", True
         if not r:
             return False, f"{law} {clip(article, 20)}: 자료에 없는 조문", True
         self.asked.append(("statute", (r["law"], r["article"])))

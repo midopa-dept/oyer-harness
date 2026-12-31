@@ -55,8 +55,8 @@ class Spec:
     sha256: str
 
 
-RELEASE = Spec(PAGE + "/resolve/main/legal_search_20270101-c.db", "legal_search_20270101-c.db", 1_299_222_528,
-               "a936b5847b04e24aca64e20fc6338036bdd8c113568aefcfbc8502ead2b67aaf")
+RELEASE = Spec(PAGE + "/resolve/main/v1.1.0/legal_search_20270101-c.db", "legal_search_20270101-c.db", 1_489_920_000,
+               "e3721f5acf75f60fb24834767bc38c2448fa2a88148fd94d17e1ffb593ee1b5a")
 
 
 class DownloadError(Exception):
@@ -633,7 +633,13 @@ def fetch_all(part: Part, spec: Spec, opener, sleep) -> None:
 # ---------- 이미 있는 색인 ----------
 
 
+OLD_SIZE = 1_299_222_528  # 1.0.0–1.0.3 이 받던 색인
+
+
 def wrong_file(spec: Spec, size: int) -> str:
+    if spec.name == RELEASE.name and size == OLD_SIZE != spec.size:
+        return (f"{spec.name} 이 앞 판(1.0.x)의 색인입니다. 이 판은 시행일 기준으로 다시 받은 새 색인을 씁니다. "
+                "지우지 않았습니다. 다른 폴더로 옮기고 다시 실행하면 새로 받습니다.")
     return (f"{spec.name} 이 이미 있지만 배포한 파일과 다릅니다(크기 {size:,}바이트, 배포한 파일은 {spec.size:,}바이트). "
             "덜 옮겨졌거나 다른 버전의 색인일 수 있습니다. 지우지 않았습니다. 다른 폴더로 옮기고 다시 실행하면 새로 받습니다.")
 
@@ -705,7 +711,7 @@ def opted_out(flag: bool = False, env=os.environ) -> bool:
 
 def by_hand(folder, spec: Spec = RELEASE, full: bool = False) -> str:
     where = "압축을 푼 폴더 안의 data" if not full and Path(folder) == default_folder() else shown(folder, full)
-    return f"직접 받으려면 {PAGE}/tree/main 에서 {spec.name} 을 받아 {where} 폴더에 넣으세요."
+    return f"직접 받으려면 {PAGE}/tree/main/v1.1.0 에서 {spec.name} 을 받아 {where} 폴더에 넣으세요."
 
 
 def offer(folder, *, no_download: bool = False, spec: Spec = RELEASE, opener=None, ask=input, tty=None, sleep=time.sleep) -> Path | None:

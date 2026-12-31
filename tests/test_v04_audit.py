@@ -2,6 +2,7 @@
 
 import pathlib
 import sqlite3
+import tempfile
 import unittest
 from contextlib import closing
 from unittest import mock
@@ -11,7 +12,7 @@ import v03_mutate as mu
 from test_v03_harness import V3Base, call, combo, table
 from test_v03_library import RunBase
 
-from oyer_harness import common, donate, indexer, run_ab, search
+from oyer_harness import common, corpus, donate, indexer, run_ab, search
 from oyer_harness import harness_v03 as h
 
 
@@ -173,6 +174,56 @@ class MaterialTest(RunBase):
             indexer.build_shelf3(self.k.archive, self.k.exam.cutoff, side)
         self.assertFalse(side.exists())
 
+    def test_address_by_chance_in_the_index(self):
+        """검색 색인의 번호 묶음에 같은 네 바이트가 우연히 있으면 지나가고, 글에 있거나 주소가 온전하면 막는다."""
+        for ok, where, value in ((True, "f_data(id, block)", b"\x01DRF/\x02"), (False, "f_data(id, block)", b"\x01DRF/lawService.do"), (False, "t(id, x)", "글 DRF/ 끝"), (False, "t(id, x)", b"\x01DRF/\x02"),
+                                 (False, "g_content(id, c0)", "글 DRF/ 끝"), (False, "t(id, x)", "sealed/a"), (True, "t(id, x)", "DRF 와 /")):
+            with tempfile.TemporaryDirectory() as t:
+                path = pathlib.Path(t) / "a.db"
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.executescript("CREATE TABLE t(id INTEGER PRIMARY KEY, x); CREATE VIRTUAL TABLE f USING fts5(b, content=''); CREATE VIRTUAL TABLE g USING fts5(b);")
+                    db.execute(f"INSERT INTO {where} VALUES(99, ?)", (value,))
+                with self.subTest(where=where, value=value):
+                    if ok:
+                        corpus.assert_clean(path)
+                    else:
+                        self.assertRaises(RuntimeError, corpus.assert_clean, path)
+
+
+    def test_words_split_between_pages(self):
+        """긴 글이 두 페이지에 끊겨 담겨 파일에 이어진 바이트로 없어도, 칸을 읽어 찾는다."""
+        secret = "fake-credential-value"
+        for word in ("http://www.law.go.kr/DRF/lawService.do", "sealed/exam", secret):
+            split = 0
+            for lead in range(2350, 2420):
+                with tempfile.TemporaryDirectory() as t:
+                    path = pathlib.Path(t) / "a.db"
+                    with closing(sqlite3.connect(path)) as db:
+                        db.execute("PRAGMA page_size=4096")
+                        db.execute("CREATE TABLE note(text TEXT)")
+                        db.execute("INSERT INTO note VALUES(?)", ((("x" * lead) + word).ljust(6500, "y"),))
+                        db.commit()
+                        db.execute("VACUUM")
+                    raw = path.read_bytes()
+                    split += not any(x in raw for x in (b"DRF/law", b"sealed/", secret.encode()))
+                    with self.subTest(word=word, lead=lead):
+                        self.assertRaises(RuntimeError, corpus.assert_clean, path, secret)
+            self.assertGreater(split, 0, word)
+
+    def test_every_column_and_table_is_read(self):
+        with tempfile.TemporaryDirectory() as t:
+            for k, sql in enumerate(('CREATE TABLE "a ""b"(x, "c ""d")', "CREATE TABLE z(x, y)")):
+                path = pathlib.Path(t) / f"{k}.db"
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("CREATE TABLE empty(q)")
+                    db.execute(sql)
+                    name = '"a ""b"' if k == 0 else "z"
+                    db.execute(f"INSERT INTO {name} VALUES(NULL, 1)")
+                corpus.assert_clean(path)
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(f"INSERT INTO {name} VALUES(NULL, 'DRF/')")
+                self.assertRaises(RuntimeError, corpus.assert_clean, path)
+
 
 class MutationTest(unittest.TestCase):
     def test_guards(self):
@@ -201,6 +252,11 @@ class MutationTest(unittest.TestCase):
             (run_ab, "start", "k in MATERIAL_SHA and", 'k in MATERIAL_SHA and k != "shelf3_sha256" and', "MaterialTest.test_resume"),
             (run_ab, "open_material", 'sha["shelf3_sha256"] = sha256_file(side)', "pass", "MaterialTest.test_resume"),
             (indexer, "build_shelf3", "assert_clean(path)", "pass", "MaterialTest.test_clean_before_link"),
+            (corpus, "assert_clean", 'address + b"law": address, ', "", "MaterialTest.test_address_by_chance_in_the_index"),
+            (corpus, "assert_clean", 'address + b"law": address', "address: address", "MaterialTest.test_address_by_chance_in_the_index"),
+            (corpus, "assert_clean", "found |= set(_written(path, list(names)))", "pass", "MaterialTest.test_words_split_between_pages"),
+            (corpus, "assert_clean", "_written(path, list(names))", "_written(path, [address])", "MaterialTest.test_words_split_between_pages"),
+            (corpus, "_written", '("data", "idx", "docsize")', '("data", "idx", "docsize", "content")', "MaterialTest.test_address_by_chance_in_the_index"),
         ]
         mutants = [(row[2], lambda row=row: mu.source(*row[:4]), [row[4]]) for row in cases]
         mutants.append(("보조 색인 해시를 이어 채우지 않는다", lambda: mock.patch.object(

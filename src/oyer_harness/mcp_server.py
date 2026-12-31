@@ -299,6 +299,8 @@ class Index:
             gap = one("SELECT next_from FROM statute_gaps WHERE law=? AND article=?", law, article)
             if gap:
                 return "이 조문은 기준일에 시행 중인 글이 색인에 없습니다." + (f" {gap[0]} 시행 예정인 글이 있습니다." if gap[0] else "")
+        if article and one("SELECT 1 FROM statutes WHERE law=? AND article='전문'", law):
+            return "이 법은 조문 번호가 없습니다. article 에 '전문'이라고 적으면 글 전체를 읽습니다."
         if held:
             return "이 법은 있지만 그 조문을 찾지 못했습니다. 삭제됐거나 번호가 다를 수 있습니다." if article else "이 법에서 그 낱말을 찾지 못했습니다."
         if one("SELECT 1 FROM statute_gaps WHERE law=?", law):

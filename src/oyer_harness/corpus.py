@@ -738,13 +738,37 @@ def scrub_statutes(db, cutoff: str = EXAM_CUTOFF) -> int:
     return n
 
 
+def _written(path: pathlib.Path, words: list[bytes]) -> list[bytes]:
+    """words 가운데 사람이 읽는 칸 어디에든 있는 것. FTS 가 만든 번호 묶음(_data·_idx·_docsize)만 뺀다.
+
+    긴 글은 여러 페이지에 끊겨 담기므로 파일을 바이트로 훑는 것만으로는 끊긴 자리에 걸친 것을 놓친다. 그래서 칸을 읽는다.
+    """
+    db = ro(path)
+    try:
+        virtual = [n for n, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE 'CREATE VIRTUAL%'")]
+        skip = {*virtual, *(f"{v}_{x}" for v in virtual for x in ("data", "idx", "docsize"))}
+        found: set[bytes] = set()
+        for t in [n for n, in db.execute("SELECT name FROM sqlite_master WHERE type='table'") if n not in skip]:
+            t = t.replace('"', '""')
+            cols = [c[1].replace('"', '""') for c in db.execute(f'PRAGMA table_xinfo("{t}")')]
+            hit = ", ".join("coalesce(max(" + " OR ".join(f'instr(CAST("{c}" AS BLOB), ?{i}) > 0' for c in cols) + "), 0)" for i in range(1, len(words) + 1))
+            found |= {w for w, yes in zip(words, db.execute(f'SELECT {hit} FROM "{t}"', words).fetchone()) if yes}
+        return [w for w in words if w in found]
+    finally:
+        db.close()
+
+
 def assert_clean(path: pathlib.Path, secret: str = "") -> None:
-    """만든 DB 에 인증값·인증 주소·봉인 경로가 없는지 바이트로 확인한다."""
-    pats = [("인증 주소", b"DRF/"), ("봉인 경로", b"sealed/"), *([("인증값", secret.encode())] if secret else [])]
+    """만든 DB 에 인증값·인증 주소·봉인 경로가 없는지 확인한다. 파일의 바이트와 칸의 값을 따로 본다."""
+    address = b"DRF/"
+    names = {address: "인증 주소", b"sealed/": "봉인 경로", **({secret.encode(): "인증값"} if secret else {})}
+    # 네 바이트는 몇 GB 짜리 색인의 번호 묶음에서 우연히 나올 수 있다(1.1.0 을 만들 때 그랬다). 바이트로는 온전한 주소 꼴만, 칸에서는 네 바이트도 본다
+    raw = {address + b"law": address, **{w: w for w in names if w != address}}
     with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # 색인은 몇 GB 라 메모리에 올리지 않는다
-        bad = [n for n, pat in pats if m.find(pat) >= 0]
-    if bad:
-        raise RuntimeError(f"DB 에 있어서는 안 되는 것이 있다: {bad}")
+        found = {w for pat, w in raw.items() if m.find(pat) >= 0}
+    found |= set(_written(path, list(names)))
+    if found:
+        raise RuntimeError(f"DB 에 있어서는 안 되는 것이 있다: {[n for w, n in names.items() if w in found]}")
 
 
 def stats(db, cutoff: str = EXAM_CUTOFF) -> dict:

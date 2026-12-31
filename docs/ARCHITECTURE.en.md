@@ -172,7 +172,7 @@ We ran the 150 questions of the 14th exam on two development builds made before 
 
 The earlier build's score is a first measurement taken after its hashes were fixed. The later build was designed with that score already known. Its instructions barred reading the exam's questions and answers, but the design was not made in ignorance of the score. We therefore call the later score a re-measurement. It was not higher. The questions have since been used to check later development work, so we will not use this exam as a blind test again. The hash record of the earlier build was kept internally and was not published at the time.
 
-The evaluation command in v1.0.0, v1.0.1, v1.0.2 and v1.0.3 uses the later build's search and solving code. We have not rerun the 14th exam on a public release.
+The evaluation command in v1.0.0, v1.0.1, v1.0.2, v1.0.3 and v1.1.0 uses the later build's search and solving code. We have not rerun the 14th exam on a public release.
 
 The earlier build's comparison is more even than the one on the 5th exam. Both arms answered all 150 questions, with a mean output per question of 11,068 tokens for the model alone and 10,685 with the harness. The harness alone was right on 63 questions and the model alone on 7 (McNemar p = 2.3e-12).
 
@@ -222,13 +222,13 @@ This left out 7,013 rows. They existed only in a dataset labelled OpenRAIL, and 
 
 ### 5.2 Statutes fetched again
 
-We expanded the statute set from 486 to 2,066 and fetched the article XML from the National Law Information Open API. The 2,066 include Supreme Court rules and similar instruments.
+v1.0.0 expanded the statute set from 486 to 2,066, and v1.1.0 added enforcement decrees and rules for a total of 5,574. The article XML comes from the National Law Information Open API. The v1.0.0 texts followed promulgation dates, so some statutes showed amendments that were not yet in force as current law. v1.1.0 fetched acts, decrees and ministerial ordinances again by effective date and compared the database with the fetched originals on every date a text changes. 253 other items, such as court rules, were not fetched again.
 
 | File | Contents |
 |---|---|
-| `legal_archive.public-clean.db` | 2,066 statutes, 187,588 article versions, 93,010 decisions |
-| `law_search.sqlite` (schema 7) | 124,168 searchable articles: 95,477 in force, 28,690 upcoming, 1 past its date |
-| `legal_search_20270101-c.db` | 2,007 statutes, 96,137 articles, 60,616 decisions |
+| `legal_archive.public-clean.db` | 5,574 statutes, 259,032 article versions, 93,010 decisions |
+| `law_search.sqlite` (schema 7) | 208,818 searchable articles: 203,486 in force, 5,332 upcoming |
+| `legal_search_20270101-c.db` | 5,533 statutes, 203,926 articles, 60,616 decisions |
 
 SHA-256 hashes and per-source terms are on the dataset card. The questions are labelled separately: 2,469 exam items under KOGL Type 1 and 2,280 O/X items (oyer-ox v2) under CC BY 4.0. Bar Exams 11–13 are not included because we could not obtain the files through the normal route.
 

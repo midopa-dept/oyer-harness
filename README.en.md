@@ -21,7 +21,7 @@ Download time is extra. You do not need to write any code. The program's screen 
    - In LM Studio's Discover tab, find and download `Qwen3.5-4B` (about 3 GB). With 48 GB of memory or more, you can also use the larger model under Choosing a model below.
    - In the My Models tab, click the gear next to the model and set **Context Length** to **16384**. If it is too small, questions and sources are cut off without warning.
    - Load the model and turn on **Start server** in the Developer tab.
-   - In the unzipped folder, double-click `start-mac.command` on macOS or `start-windows.bat` on Windows. The first time, it asks whether to download the file of statutes and precedents (about 1.3 GB). Press **Enter** and it downloads the file and checks it for damage.
+   - In the unzipped folder, double-click `start-mac.command` on macOS or `start-windows.bat` on Windows. The first time, it asks whether to download the file of statutes and precedents (about 1.5 GB). Press **Enter** and it downloads the file and checks it for damage.
 3. **Ask**
    - Your browser opens. If the top left shows **로컬 연결됨** (connected), the model is connected.
    - Enter `무권대리와 표현대리는 어떻게 다른가요?` (How does unauthorized agency differ from apparent authority?) and press **검색 시작** (search).
@@ -34,7 +34,7 @@ A conclusion can be wrong even when its quotations are right. Read the source be
 - **macOS blocks the launcher.** Open System Settings → Privacy & Security → **Open Anyway** (Gatekeeper). Do this only for files you downloaded from this repository.
 - **Windows says it protected your PC.** Choose **More info → Run anyway** (SmartScreen). Again, do this only for files from this repository.
 - **The download stopped.** Double-click the launcher again. After a lost connection, it resumes. If the file was damaged, it has already been deleted and the download starts over.
-- **The computer has no internet access.** On another computer, open the [file list](https://huggingface.co/datasets/midopa-dept/oyer-lex-db/tree/main) and press the download button next to `legal_search_20270101-c.db`. Put the file in the `data` folder inside the unzipped folder. Create the folder if it is missing. You also need to bring over and install Python, LM Studio and a model.
+- **The computer has no internet access.** On another computer, open the [file list](https://huggingface.co/datasets/midopa-dept/oyer-lex-db/tree/main/v1.1.0) and press the download button next to `legal_search_20270101-c.db`. Put the file in the `data` folder inside the unzipped folder. Create the folder if it is missing. You also need to bring over and install Python, LM Studio and a model.
 - **The page shows 모델 대기 중 (waiting for a model).** Check that LM Studio has a model loaded and its server is on, then press **다시 찾기** (search again).
 - **The browser does not open.** If the launcher window shows `http://127.0.0.1:8797/`, open that address yourself. If it does not, the program has not started, so follow the message in that window.
 
@@ -76,10 +76,11 @@ Context Length is how much the model reads at once. Set it to at least 16,384 to
 
 ## Search index
 
-This document describes v1.0.3. The launcher downloads `legal_search_20270101-c.db`, which contains 60,616 precedents, 2,007 statutes (96,137 provisions as of 2027-01-12) and 0 OpenRAIL records. The program uses only the Python standard library, so there is no `pip install`. Your Python must include SQLite full-text search (FTS5).
+This document describes v1.1.0. The launcher downloads `legal_search_20270101-c.db`, which contains 60,616 precedents, 5,533 statutes (203,926 provisions as of 2027-01-12) and 0 OpenRAIL records. The program uses only the Python standard library, so there is no `pip install`. Your Python must include SQLite full-text search (FTS5).
 
+- **Upgrading from an earlier version:** Close the program, move the old `legal_search_20270101-c.db` out of `data`, and run `oyer download-db`. The file name has not changed, so the new file isn't downloaded while the old one is there. Run `oyer download-db --verify` to check that you have the new file. If you gave the MCP server another path with `--index`, replace that file yourself. That path is not checked automatically.
 - The launcher and `oyer web` check the size and SHA-256 of this file every time they start, including a file you copied in yourself. If they differ, the file is not opened and stays where it is.
-- The launcher downloads one fixed file from [oyer-lex-db](https://huggingface.co/datasets/midopa-dept/oyer-lex-db). It accepts only HTTPS and Hugging Face hosts (`huggingface.co`, `*.huggingface.co`, `*.hf.co`) and checks on every connection that the address is a public IP. It ignores proxy settings. The published index is 1,299,222,528 bytes.
+- The launcher downloads one fixed file from [oyer-lex-db](https://huggingface.co/datasets/midopa-dept/oyer-lex-db). It accepts only HTTPS and Hugging Face hosts (`huggingface.co`, `*.huggingface.co`, `*.hf.co`) and checks on every connection that the address is a public IP. It ignores proxy settings. The published index is 1,489,920,000 bytes.
 - An interrupted download stays in a `.part` file and resumes next time. If the SHA-256 does not match, the downloaded file is deleted. The downloader never writes through linked folders or files.
 - Hugging Face receives your IP address and the program version during the download. No questions are sent.
 - To use an index you built yourself, name it with `OYER_WEB_INDEX` or `oyer web --index`. The program then says that it was not compared with the published file. The MCP server also opens the file you name without comparing it.
@@ -183,7 +184,7 @@ The scores below come from multiple-choice exams and O/X questions. They do not 
 
 ### Pre-release measurements
 
-These scores come from two development builds made before v1.0.0. In this table, the **earlier build** is internal version v0.3 and the **later build** is v0.4. They are not scores for the public releases v1.0.0, v1.0.1, v1.0.2 or v1.0.3.
+These scores come from two development builds made before v1.0.0. In this table, the **earlier build** is internal version v0.3 and the **later build** is v0.4. They are not scores for the public releases v1.0.0, v1.0.1, v1.0.2, v1.0.3 or v1.1.0.
 
 | Exam | Build | Model | Model alone | With harness |
 |---|---|---|---:|---:|

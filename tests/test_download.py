@@ -573,6 +573,17 @@ class FolderTest(Base):
         self.assertEqual((stat.S_IMODE(st.st_mode), st.st_nlink), (0o600, 1))
 
 
+class OldReleaseTest(unittest.TestCase):
+    def test_index_of_an_earlier_release_is_named(self):
+        """1.0.x 의 색인을 상한 파일이나 모를 파일로 부르지 않는다. 크기가 다르면 그렇게 부르지 않는다."""
+        old = dl.wrong_file(dl.RELEASE, dl.OLD_SIZE)
+        self.assertIn("앞 판(1.0.x)", old)
+        self.assertIn("지우지 않았습니다", old)
+        self.assertNotIn("앞 판", dl.wrong_file(dl.RELEASE, dl.OLD_SIZE + 1))
+        other = dl.Spec("https://example.org/x.db", "x.db", 5, "0" * 64)
+        self.assertNotIn("앞 판", dl.wrong_file(other, dl.OLD_SIZE))
+
+
 class AddressTest(Base):
     BAD = ("http://huggingface.co/x", "file:///etc/hosts", "ftp://huggingface.co/x", "https://example.com/x", "https://huggingface.co.example.com/x",
            "https://evilhf.co/x", "https://hf.co.example.com/x", "https://user:pw" + "@huggingface.co/x", "https://huggingface.co:8443/x",
@@ -708,8 +719,8 @@ class AddressTest(Base):
         self.assertEqual((ctx.verify_mode, ctx.check_hostname), (ssl.CERT_REQUIRED, True))
 
     def test_release_is_pinned(self):
-        self.assertEqual(dl.RELEASE, dl.Spec("https://huggingface.co/datasets/midopa-dept/oyer-lex-db/resolve/main/legal_search_20270101-c.db",
-                                             "legal_search_20270101-c.db", 1299222528, "a936b5847b04e24aca64e20fc6338036bdd8c113568aefcfbc8502ead2b67aaf"))
+        self.assertEqual(dl.RELEASE, dl.Spec("https://huggingface.co/datasets/midopa-dept/oyer-lex-db/resolve/main/v1.1.0/legal_search_20270101-c.db",
+                                             "legal_search_20270101-c.db", 1489920000, "e3721f5acf75f60fb24834767bc38c2448fa2a88148fd94d17e1ffb593ee1b5a"))
         for name in ("README.md", "README.en.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
             for w in (dl.RELEASE.name, f"{dl.RELEASE.size:,}", dl.PAGE):
@@ -894,7 +905,7 @@ class CommandTest(Base):
             self.assertEqual(command[command.index("--index") + 1:][:2], [str(self.dest), "--index-checked"])
             find.return_value = None
             self.assertEqual((lw.main(), start.call_count), (1, 1))
-            probe.return_value = lw.wait_ready.OTHERS  # 포트가 막혔으면 1.3 GB 를 받기 전에 알린다
+            probe.return_value = lw.wait_ready.OTHERS  # 포트가 막혔으면 1.5 GB 를 받기 전에 알린다
             self.assertEqual((lw.main(), find.call_count), (1, 2))
             told.assert_called_once_with("portbusy")
             probe.return_value = lw.wait_ready.OURS
@@ -913,7 +924,7 @@ class CommandTest(Base):
             shutil.copytree(ROOT / name, root / name)
         launcher, raw = shutil.copy2(ROOT / "start-mac.command", root), kit.k.index.read_bytes()
         code = root / "src/oyer_harness/download.py"
-        text = code.read_text(encoding="utf-8").replace("1_299_222_528", str(len(raw))).replace(dl.RELEASE.sha256, hashlib.sha256(raw).hexdigest())
+        text = code.read_text(encoding="utf-8").replace(f"{dl.RELEASE.size:_}", str(len(raw))).replace(dl.RELEASE.sha256, hashlib.sha256(raw).hexdigest())
         code.write_text(text, encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("OYER_")} | {"PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]}
 
