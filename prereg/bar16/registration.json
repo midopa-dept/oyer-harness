@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "exam": {"name": "bar16", "cutoff": "2027-01-01", "law_as_of": "2027-01-12", "exams_sha256": "f07253d57e23590af4ed3aeca847dac2d113267a2b03de627b95eb2c9ebd89bd", "expected_items": {"공법": 40, "형사법": 40, "민사법": 70}},
+  "code": {"harness_version": "1.0.1", "code_sha256": "33cf02404a5877d3de85143e3e6d83a05cfbe08ff06ada6524942297fb7dcfe5", "commit": "d1c8f212daa113dc8cb6ac6a6f04649895c86fa5", "patch_sha256": "029c76a40c8b91a09afe9b2a373b8eee6ad93d77e381a963617aa7c24b029aa4"},
+  "index": {"file": "legal_search_20270101-c.db", "bytes": 1299222528, "sha256": "a936b5847b04e24aca64e20fc6338036bdd8c113568aefcfbc8502ead2b67aaf", "chunks": 330018},
+  "vectors": {"store": "KURE-v1-713cb98d-bf63062e", "keys_db_sha256": "f07c28a1695cf52b32eaa1a2c2a8b7d1680836e2daa1fd6e166cfaeac6811006"},
+  "archive": {"file": "legal_archive.full-acts.public-clean.db", "sha256": "48322e5cf78b6337ce332bcbcad8b2e782c06c69dba96c2d9abfcd9e9a3ecd81"},
+  "encoder": {
+    "model": "nlpai-lab/KURE-v1", "revision": "713cb98d202144a8b153da9fe023a4304a7fd097",
+    "files": {
+      "model.safetensors": "c18156e80caf8ff45eb84a24a853130c3bca03087ccb41b051f86e7556bae02c",
+      "config.json": "852d42e020c7f989c2acaf30fc683b7f768e8c6d1ab17166e835442162bd825d",
+      "tokenizer.json": "fb3c3b93c46fd5a8634e262e1b7de7da11a18b527aa2282b312952b692781dfd",
+      "tokenizer_config.json": "b87c8703482b0300d3da30e201519aa641f6a450f5eb5bf1e624afbf70c74d80",
+      "special_tokens_map.json": "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"
+    }
+  },
+  "models": {
+    "35b": {"files": {"Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8", "Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"}},
+    "4b": {"files": {"Qwen3.5-4B-Q4_K_M.gguf": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"}}
+  },
+  "server": {"engine_and_build": {"35b": "PolyStrata 0.1.66", "4b": "b12977-1579b0254"}, "flags_35b": "--max-context 163840 --tail-skip 0 --vram-reserve-mib 1024 --engine strata --offline --no-api-key", "flags_4b": "--jinja -ngl 99 -c 81920 -ctk q8_0 -ctv q8_0 -np 1 -fa on -t 4 --metrics --no-webui --reasoning-format deepseek", "min_context": {"35b": 81920, "4b": 81920}, "timeout_s": 1800},
+  "profiles": {
+    "qwen4_35b_classic": "b329f7c736c795736180db899c90c5e276763a335f787cdd726cd7a396b05d82",
+    "bar16_e_qwen35_4b_nothink": "235c892720d8331607bb327d6a32819ce1f7ed79bade2aa1e183767bc6d29c08"
+  },
+  "arms": {
+    "A": {"runner": "run_ab", "model": "35b", "profile": "qwen4_35b_classic", "limits": {"responses": 8, "completion_tokens": 65536, "per_response": {"tool": 8192, "final": 8192, "correction": 8192}},
+      "config": {"policy": "classic", "retrieval": "adaptive", "excerpt_mode": "holdings_even", "shelf2_tail": 3, "archive_sha256": "48322e5cf78b6337ce332bcbcad8b2e782c06c69dba96c2d9abfcd9e9a3ecd81", "prompt_sha256": "f74c6d90c362a34747535a477906c67b02198b04af5099682218b3682b5fdd1c", "model": "qwen4-35b-a3b-ud-q4_k_xl", "temperature": 0.0, "seed": 0, "extra_body": {}, "max_tokens": 8192, "max_turns": 5, "harness_mode": "v03", "evidence_gate": "zero_tool", "auto_borrowed": false, "shelf2_preview": false, "shelf2_binary": false, "allow_live_law_api": false, "db_sha256": null, "shelf3_sha256": null}},
+    "B": {"runner": "controls", "model": "35b", "profile": "qwen4_35b_classic", "limits": {"responses": 6, "completion_tokens": 65536},
+      "config": {"retrieval": null, "model": "qwen4-35b-a3b-ud-q4_k_xl", "temperature": 0.0, "seed": 0, "extra_body": {}, "timeout": 1800.0, "budget": {"total": 65536, "main": 49152, "retry": 8192, "floor": 2048, "format_retries": 4, "length_retries": 1, "harness_calls": 8}, "control_prompt_sha256": "64fc7a6be293a643f2c9193ac6435350ecede31dbbc7a058f7dec517e7c68ae3", "rag": null}},
+    "C": {"runner": "controls", "model": "35b", "profile": "qwen4_35b_classic", "limits": {"responses": 6, "completion_tokens": 65536},
+      "config": {"retrieval": "adaptive", "model": "qwen4-35b-a3b-ud-q4_k_xl", "temperature": 0.0, "seed": 0, "extra_body": {}, "timeout": 1800.0, "budget": {"total": 65536, "main": 49152, "retry": 8192, "floor": 2048, "format_retries": 4, "length_retries": 1, "harness_calls": 8}, "control_prompt_sha256": "b21fb92297e4956fdc5e56a0421f6d86ccb1ea60ee58003281aac77ec99d424a", "rag": {"k_cases": 20, "k_statutes": 10, "per_query": 5, "case_chars": 1500, "statute_chars": 500, "total_chars": 18000, "rrf_k": 60}}},
+    "D": {"runner": "run_ab", "model": "35b", "profile": "qwen4_35b_classic", "limits": {"responses": 8, "completion_tokens": 65536, "per_response": {"tool": 8192, "final": 8192, "correction": 8192}},
+      "config": {"policy": "guided", "retrieval": "lexical", "excerpt_mode": null, "shelf2_tail": null, "archive_sha256": null, "prompt_sha256": "c5d5b55cbc131c97864e6d565dbfbf3bdc8d2aa8e93a5e64b5cabd5095827f3a", "reasoning_budget_tokens": 1536, "model": "qwen4-35b-a3b-ud-q4_k_xl", "temperature": 0.0, "seed": 0, "extra_body": {}, "max_tokens": 8192, "max_turns": 5, "harness_mode": "v03", "evidence_gate": "zero_tool", "auto_borrowed": false, "shelf2_preview": false, "shelf2_binary": false, "allow_live_law_api": false, "db_sha256": null, "shelf3_sha256": null}},
+    "E": {"runner": "run_ab", "model": "4b", "profile": "bar16_e_qwen35_4b_nothink", "limits": {"responses": 8, "completion_tokens": 16384, "per_response": {"tool": 2048, "final": 2048, "correction": 2048}},
+      "config": {"policy": "guided", "retrieval": "lexical", "excerpt_mode": null, "shelf2_tail": null, "archive_sha256": null, "prompt_sha256": "c5d5b55cbc131c97864e6d565dbfbf3bdc8d2aa8e93a5e64b5cabd5095827f3a", "reasoning_budget_tokens": 0, "model": "qwen3.5-4b", "temperature": 0.0, "seed": 0, "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}, "max_tokens": 2048, "max_turns": 5, "harness_mode": "v03", "evidence_gate": "zero_tool", "auto_borrowed": false, "shelf2_preview": false, "shelf2_binary": false, "allow_live_law_api": false, "db_sha256": null, "shelf3_sha256": null}}
+  },
+  "primary": [["B", "A"], ["C", "A"]],
+  "secondary": [["D", "A"], ["B", "C"], ["C", "D"], ["E", "D"]],
+  "alpha": 0.05
+}
